@@ -15,11 +15,14 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+AppDir/
+*.AppImage
 
 # Runtime / temp files
 *.pid
 *.log
 *.tmp
+settings.json
 tele-p-kwin-*.js
 
 # OS & editor junk

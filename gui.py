@@ -9,12 +9,14 @@ import html
 import os
 import signal
 import sys
+import time
 from contextlib import suppress
 from datetime import datetime
 
 from PyQt6.QtCore import (
     QEasingCurve,
     QEvent,
+    QPoint,
     QPointF,
     QRectF,
     QSize,
@@ -25,6 +27,7 @@ from PyQt6.QtCore import (
     pyqtSignal,
 )
 from PyQt6.QtGui import (
+    QAction,
     QColor,
     QFont,
     QFontDatabase,
@@ -43,18 +46,24 @@ from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSlider,
     QStackedWidget,
+    QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
 )
 
 import copilot
+import settings as app_settings
 
-APP_DIR = os.path.dirname(os.path.abspath(__file__))
+# Resolve bundled read-only assets cleanly both from source and PyInstaller bundles.
+APP_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 FONTS_DIR = os.path.join(APP_DIR, "fonts")
 ICON_PATH = os.path.join(APP_DIR, "assets", "tele-p.svg")
 
@@ -279,6 +288,61 @@ def _make_icon_pixmap(kind: str, color: str, size: int = 16) -> QPixmap:
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(qcolor)
         painter.drawRoundedRect(QRectF(4.5 * s, 4.8 * s, 7.0 * s, 2.6 * s), 1.0 * s, 1.0 * s)
+    elif kind == "lock":
+        pen = QPen(qcolor, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        s = size / 16.0
+        painter.drawRoundedRect(QRectF(3.5 * s, 7.0 * s, 9.0 * s, 6.5 * s), 1.8 * s, 1.8 * s)
+        arc = QPainterPath()
+        arc.moveTo(5.5 * s, 7.0 * s)
+        arc.lineTo(5.5 * s, 5.0 * s)
+        arc.arcTo(QRectF(5.5 * s, 2.5 * s, 5.0 * s, 5.0 * s), 180.0, -180.0)
+        arc.lineTo(10.5 * s, 7.0 * s)
+        painter.drawPath(arc)
+    elif kind == "unlock":
+        pen = QPen(qcolor, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        s = size / 16.0
+        painter.drawRoundedRect(QRectF(3.5 * s, 7.0 * s, 9.0 * s, 6.5 * s), 1.8 * s, 1.8 * s)
+        arc = QPainterPath()
+        arc.moveTo(5.5 * s, 7.0 * s)
+        arc.lineTo(5.5 * s, 5.0 * s)
+        arc.arcTo(QRectF(5.5 * s, 2.5 * s, 5.0 * s, 5.0 * s), 180.0, -120.0)
+        painter.drawPath(arc)
+    elif kind == "guide":
+        pen = QPen(qcolor, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        s = size / 16.0
+        painter.drawLine(QPointF(3.0 * s, 4.0 * s), QPointF(13.0 * s, 4.0 * s))
+        painter.drawLine(QPointF(3.0 * s, 8.0 * s), QPointF(10.5 * s, 8.0 * s))
+        painter.drawLine(QPointF(3.0 * s, 12.0 * s), QPointF(12.0 * s, 12.0 * s))
+    elif kind == "radar":
+        pen = QPen(qcolor, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        s = size / 16.0
+        painter.drawArc(QRectF(4.5 * s, 7.5 * s, 7.0 * s, 7.0 * s), 45 * 16, 90 * 16)
+        painter.drawArc(QRectF(2.0 * s, 5.0 * s, 12.0 * s, 12.0 * s), 45 * 16, 90 * 16)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(qcolor)
+        painter.drawEllipse(QPointF(8.0 * s, 11.0 * s), 1.5 * s, 1.5 * s)
+    elif kind == "bridge":
+        pen = QPen(qcolor, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        s = size / 16.0
+        bubble = QPainterPath()
+        bubble.addRoundedRect(QRectF(2.0 * s, 2.5 * s, 12.0 * s, 8.5 * s), 2.5 * s, 2.5 * s)
+        painter.drawPath(bubble)
+        tail = QPainterPath()
+        tail.moveTo(5.0 * s, 11.0 * s)
+        tail.lineTo(4.5 * s, 14.0 * s)
+        tail.lineTo(8.0 * s, 11.0 * s)
+        painter.drawPath(tail)
+        painter.drawLine(QPointF(5.0 * s, 5.6 * s), QPointF(11.0 * s, 5.6 * s))
+        painter.drawLine(QPointF(5.0 * s, 8.0 * s), QPointF(9.0 * s, 8.0 * s))
 
     painter.end()
     return pm
@@ -310,8 +374,9 @@ def _apply_kwin_window_state(
     width: int | None = None,
     height: int | None = None,
     top_margin: int = 12,
+    unlock_pill_offset: tuple[int, int, int, int] | None = None,
 ) -> bool:
-    """Use KDE Plasma 6's official KWin D-Bus scripting API to set keepAbove & top-center geometry."""
+    """Use KDE Plasma 6's official KWin D-Bus scripting API to set keepAbove, geometry & unlock pill."""
     if not _kwin_available():
         return False
 
@@ -336,16 +401,42 @@ def _apply_kwin_window_state(
         }};
         """
 
+    pill_js = ""
+    if unlock_pill_offset is not None:
+        dx, dy, pw, ph = unlock_pill_offset
+        pill_js = f"""
+    if (mainWin && pillWin) {{
+        pillWin.keepAbove = true;
+        pillWin.frameGeometry = {{
+            x: Math.round(mainWin.frameGeometry.x + {int(dx)}),
+            y: Math.round(mainWin.frameGeometry.y + {int(dy)}),
+            width: {int(pw)},
+            height: {int(ph)}
+        }};
+        if (typeof workspace.raiseWindow === "function") {{
+            workspace.raiseWindow(pillWin);
+        }}
+    }}
+        """
+
+    # Match strictly by this process PID so multiple Tele-P instances never interfere.
     script_body = f"""
 (function() {{
     var list = workspace.windowList();
+    var mainWin = null;
+    var pillWin = null;
     for (var i = 0; i < list.length; i++) {{
         var w = list[i];
-        if (w.normalWindow && (w.pid === {pid} || w.resourceClass === "tele-p")) {{
+        if (w.pid !== {pid}) continue;
+        if (w.caption === "Tele-P Unlock") {{
+            pillWin = w;
+        }} else if (w.normalWindow) {{
+            mainWin = w;
             w.keepAbove = {keep_js};
             {place_js}
         }}
     }}
+    {pill_js}
 }})();
 """
     with _KWIN_LOCK:
@@ -408,11 +499,19 @@ class RoundedPanelWidget(QWidget):
         super().__init__(parent)
         self._floating = False
         self._dark = False
+        self._opacity_pct = 62
         self._solid_bg = QColor(THEMES["light"]["bg"])
 
-    def set_appearance(self, floating: bool, dark: bool, solid_bg: str) -> None:
+    def set_appearance(
+        self,
+        floating: bool,
+        dark: bool,
+        solid_bg: str,
+        opacity_pct: int = 62,
+    ) -> None:
         self._floating = floating
         self._dark = dark
+        self._opacity_pct = max(40, min(100, int(opacity_pct)))
         self._solid_bg = QColor(solid_bg)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, not floating)
         self.update()
@@ -421,7 +520,11 @@ class RoundedPanelWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         if self._floating:
-            fill = QColor(15, 15, 15, 142) if self._dark else QColor(243, 243, 241, 136)
+            # Scale panel opacity cleanly from slider (default 62 -> ~142 dark / ~136 light).
+            scale = self._opacity_pct / 62.0
+            a_dark = max(80, min(250, int(round(142 * scale))))
+            a_light = max(80, min(250, int(round(136 * scale))))
+            fill = QColor(15, 15, 15, a_dark) if self._dark else QColor(243, 243, 241, a_light)
             border = QColor(255, 255, 255, 42) if self._dark else QColor(17, 17, 17, 36)
             rect = QRectF(0.5, 0.5, max(0.0, self.width() - 1.0), max(0.0, self.height() - 1.0))
             painter.setBrush(fill)
@@ -438,10 +541,13 @@ class DraggableBarFrame(QFrame):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._dark = False
+        self._opacity_pct = 62
 
-    def set_dark(self, dark: bool) -> None:
-        if self._dark != dark:
+    def set_dark(self, dark: bool, opacity_pct: int = 62) -> None:
+        clamped = max(40, min(100, int(opacity_pct)))
+        if self._dark != dark or self._opacity_pct != clamped:
             self._dark = dark
+            self._opacity_pct = clamped
             self.update()
 
     def paintEvent(self, _event) -> None:  # type: ignore[override]
@@ -460,7 +566,10 @@ class DraggableBarFrame(QFrame):
         path.lineTo(w - 1.0, h)
         path.closeSubpath()
 
-        fill = QColor(26, 26, 26, 178) if self._dark else QColor(255, 255, 255, 184)
+        scale = self._opacity_pct / 62.0
+        a_dark = max(120, min(252, int(round(178 * scale))))
+        a_light = max(120, min(252, int(round(184 * scale))))
+        fill = QColor(26, 26, 26, a_dark) if self._dark else QColor(255, 255, 255, a_light)
         divider = QColor(255, 255, 255, 26) if self._dark else QColor(17, 17, 17, 24)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(fill)
@@ -478,6 +587,109 @@ class DraggableBarFrame(QFrame):
                 event.accept()
                 return
         super().mousePressEvent(event)
+
+
+def _float_card_alpha(opacity_pct: int, is_dark: bool) -> int:
+    """Compute legible translucent card alpha from the user's Float opacity percentage."""
+    scale = max(40, min(100, int(opacity_pct))) / 62.0
+    base = 170 if is_dark else 176
+    return max(115, min(252, int(round(base * scale))))
+
+
+def _short_model_badge(model_name: str, key_label: str) -> str:
+    """Format a compact slot pill like 'K1 · 3.1-flash'."""
+    key_short = key_label.replace("Key ", "K") if key_label else "K1"
+    m = (model_name or copilot.DEFAULT_MODEL).replace("gemini-", "")
+    m = m.replace("-preview", "").replace("-native-audio-latest", "-native")
+    if len(m) > 16:
+        m = m[:15] + "…"
+    return f"{key_short} · {m}"
+
+
+class _WindowsHotkeyListener:
+    """Pure-ctypes global Win32 hotkey listener (Pause and Ctrl+Alt+Space) with zero extra deps."""
+
+    _MOD_ALT = 0x0001
+    _MOD_CONTROL = 0x0002
+    _MOD_NOREPEAT = 0x4000
+    _VK_PAUSE = 0x13
+    _VK_SPACE = 0x20
+    _WM_HOTKEY = 0x0312
+    _WM_QUIT = 0x0012
+    _ID_PAUSE = 0x5450
+    _ID_COMBO = 0x5451
+
+    def __init__(self, on_trigger, user32=None, kernel32=None) -> None:
+        self._on_trigger = on_trigger
+        self._user32 = user32
+        self._kernel32 = kernel32
+        self._thread = None
+        self._thread_id: int = 0
+        self._registered: list[int] = []
+        self._did_register: bool = False
+
+    def start(self) -> bool:
+        import threading
+
+        if self._thread is not None:
+            return bool(self._registered)
+        if self._user32 is None or self._kernel32 is None:
+            if sys.platform != "win32":
+                return False
+            try:
+                import ctypes
+
+                self._user32 = ctypes.windll.user32
+                self._kernel32 = ctypes.windll.kernel32
+            except Exception:
+                return False
+
+        ready = threading.Event()
+
+        def _worker() -> None:
+            import ctypes
+            from ctypes import wintypes
+
+            self._thread_id = int(self._kernel32.GetCurrentThreadId())
+            if self._user32.RegisterHotKey(None, self._ID_PAUSE, self._MOD_NOREPEAT, self._VK_PAUSE):
+                self._registered.append(self._ID_PAUSE)
+            if self._user32.RegisterHotKey(
+                None,
+                self._ID_COMBO,
+                self._MOD_CONTROL | self._MOD_ALT | self._MOD_NOREPEAT,
+                self._VK_SPACE,
+            ):
+                self._registered.append(self._ID_COMBO)
+            self._did_register = bool(self._registered)
+            ready.set()
+            if not self._did_register:
+                return
+
+            msg = wintypes.MSG()
+            try:
+                while self._user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                    if msg.message == self._WM_HOTKEY and msg.wParam in (self._ID_PAUSE, self._ID_COMBO):
+                        with suppress(Exception):
+                            self._on_trigger()
+            finally:
+                for hk_id in list(self._registered):
+                    with suppress(Exception):
+                        self._user32.UnregisterHotKey(None, hk_id)
+                self._registered.clear()
+
+        self._thread = threading.Thread(target=_worker, name="tele-p-win-hotkey", daemon=True)
+        self._thread.start()
+        ready.wait(timeout=1.0)
+        return self._did_register
+
+    def stop(self) -> None:
+        if self._thread is None:
+            return
+        if self._user32 is not None and self._thread_id:
+            with suppress(Exception):
+                self._user32.PostThreadMessageW(self._thread_id, self._WM_QUIT, 0, 0)
+        self._thread.join(timeout=1.5)
+        self._thread = None
 
 
 def _cubic_bezier(x1: float, y1: float, x2: float, y2: float, x: float) -> float:
@@ -1836,17 +2048,10 @@ class ActionDock(QWidget):
         painter.end()
 
 
-class CopilotWorker(QThread):
-    """Runs the asyncio PipeWire + Gemini Live engine on a background thread."""
+class PreflightWorker(QThread):
+    """Runs non-blocking API latency + loopback audio level check before a live call."""
 
-    status_changed = pyqtSignal(str, str)
-    chunk_received = pyqtSignal(str)
-    turn_completed = pyqtSignal(bool)
-    audio_level = pyqtSignal(float)
-    pause_changed = pyqtSignal(bool)
-    model_changed = pyqtSignal(str)
-    error_occurred = pyqtSignal(str)
-    session_stopped = pyqtSignal()
+    finished_check = pyqtSignal(object)
 
     def __init__(
         self,
@@ -1859,6 +2064,78 @@ class CopilotWorker(QThread):
         self._api_keys = api_keys
         self._monitor_source = monitor_source
         self._model = model
+
+    def run(self) -> None:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            res = loop.run_until_complete(
+                copilot.run_preflight(self._api_keys, self._monitor_source, model=self._model)
+            )
+        except Exception as exc:
+            msg = str(exc)
+            for _, secret in self._api_keys:
+                if secret and secret in msg:
+                    msg = msg.replace(secret, "[REDACTED]")
+            res = copilot.PreflightResult(
+                ok=False,
+                latency_ms=0,
+                model=self._model,
+                key_label="",
+                api_detail=msg[:80],
+                audio_ok=False,
+                audio_peak=0.0,
+                audio_detail="Check failed",
+            )
+        finally:
+            pending = asyncio.all_tasks(loop)
+            for t in pending:
+                t.cancel()
+            if pending:
+                with suppress(Exception):
+                    loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+            loop.close()
+        self.finished_check.emit(res)
+
+
+class CopilotWorker(QThread):
+    """Runs the asyncio PipeWire / WASAPI + Gemini Live engine on a background thread."""
+
+    status_changed = pyqtSignal(str, str)
+    chunk_received = pyqtSignal(str)
+    turn_completed = pyqtSignal(bool)
+    audio_level = pyqtSignal(float)
+    pause_changed = pyqtSignal(bool)
+    model_changed = pyqtSignal(str)
+    slot_changed = pyqtSignal(str, str)
+    retry_notice = pyqtSignal(str)
+    error_occurred = pyqtSignal(str)
+    session_stopped = pyqtSignal()
+
+    def __init__(
+        self,
+        api_keys: list[tuple[str, str]],
+        monitor_source: str,
+        model: str,
+        *,
+        language: str = "bangla",
+        tone: str = "natural",
+        pronoun: str = "apni",
+        topic: str = "",
+        call_mode: str = "babel",
+        custom_prompt: str = "",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._api_keys = api_keys
+        self._monitor_source = monitor_source
+        self._model = model
+        self._language = language
+        self._tone = tone
+        self._pronoun = pronoun
+        self._topic = topic
+        self._call_mode = call_mode
+        self._custom_prompt = custom_prompt
         self._loop: asyncio.AbstractEventLoop | None = None
         self._stop_event: asyncio.Event | None = None
         self._controller: copilot.SessionController | None = None
@@ -1877,6 +2154,18 @@ class CopilotWorker(QThread):
 
         with suppress(RuntimeError):
             loop.call_soon_threadsafe(_toggle)
+
+    def request_refinement(self, mode: str) -> None:
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+
+        def _refine() -> None:
+            if self._controller is not None:
+                self._controller.request_refinement(mode)
+
+        with suppress(RuntimeError):
+            loop.call_soon_threadsafe(_refine)
 
     def request_stop(self) -> None:
         self._stop_requested = True
@@ -1928,6 +2217,8 @@ class CopilotWorker(QThread):
             on_audio_level=lambda level: self.audio_level.emit(level),
             on_pause_changed=lambda paused: self.pause_changed.emit(paused),
             on_model_changed=lambda active_model: self.model_changed.emit(active_model),
+            on_slot_changed=lambda active_model, key_lbl: self.slot_changed.emit(active_model, key_lbl),
+            on_retry_notice=lambda text: self.retry_notice.emit(text),
         )
 
         try:
@@ -1940,16 +2231,36 @@ class CopilotWorker(QThread):
                 callbacks=callbacks,
                 controller=self._controller,
                 model=self._model,
+                language=self._language,
+                tone=self._tone,
+                pronoun=self._pronoun,
+                topic=self._topic,
+                call_mode=self._call_mode,
+                custom_prompt=self._custom_prompt,
             )
         except asyncio.CancelledError:
             pass
         except Exception as exc:
             if not self._stop_requested:
-                self.error_occurred.emit(str(exc))
+                msg = str(exc)
+                for _, secret in self._api_keys:
+                    if secret and secret in msg:
+                        msg = msg.replace(secret, "[REDACTED]")
+                self.error_occurred.emit(msg)
+
+
+def _split_cue_sentences(text: str) -> list[str]:
+    """Split a spoken paragraph cleanly on Bangla/Hindi danda or Western sentence endings."""
+    import re
+
+    parts = [p.strip() for p in re.split(r"(?<=[।?!.])\s+", text.strip()) if p.strip()]
+    return parts if parts else ([text.strip()] if text.strip() else [])
 
 
 class CueCard(QFrame):
-    """Minimal neutral cue card matching Tele-P_Preview.html (zero chips, zero left-borders)."""
+    """Minimal neutral cue card with localized headings, refine pills, and pacing highlight."""
+
+    refine_requested = pyqtSignal(str)
 
     def __init__(
         self,
@@ -1958,6 +2269,10 @@ class CueCard(QFrame):
         base_pt: int,
         view_mode: str = "normal",
         timestamp: str | None = None,
+        *,
+        language: str = "bangla",
+        call_mode: str = "babel",
+        float_opacity: int = 62,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -1966,9 +2281,14 @@ class CueCard(QFrame):
         self._base_pt = base_pt
         self._view_mode = view_mode  # normal | pinned | float
         self._pinned = view_mode == "pinned"
+        self._language = language if language in copilot.SECTION_TITLES else "bangla"
+        self._call_mode = call_mode
+        self._float_opacity = max(40, min(100, int(float_opacity)))
         self._raw_text = ""
         self._rendered_cache: dict[str, str] = {}
         self._is_newest = True
+        self._can_refine = False
+        self._highlight_idx = -1  # -1 = off; 0..N-1 = active sentence highlighted while paused
         self._timestamp = timestamp or datetime.now().strftime("%H:%M:%S")
         self._copy_timer = QTimer(self)
         self._copy_timer.setSingleShot(True)
@@ -1980,18 +2300,34 @@ class CueCard(QFrame):
 
         self._root = QVBoxLayout(self)
 
-        # Header row: timestamp left, Copy button right
+        # Header row: timestamp left, optional Shorter/Warmer/Fresh pills + Copy right
         self._header_widget = QWidget()
         self._header_widget.setObjectName("CueInner")
         self._header_widget.setAutoFillBackground(False)
         header = QHBoxLayout(self._header_widget)
         header.setContentsMargins(0, 0, 0, 0)
-        header.setSpacing(8)
+        header.setSpacing(6)
 
         self._time_label = QLabel(self._timestamp)
         self._time_label.setObjectName("CardTime")
         header.addWidget(self._time_label)
         header.addStretch(1)
+
+        self._refine_btns: list[QPushButton] = []
+        for label_txt, mode, key_hint in (
+            ("Shorter", "shorter", "1"),
+            ("Warmer", "warmer", "2"),
+            ("Fresh", "fresh", "3"),
+        ):
+            rb = QPushButton(label_txt)
+            rb.setObjectName("RefineBtn")
+            rb.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            rb.setCursor(Qt.CursorShape.PointingHandCursor)
+            rb.setToolTip(f"Regenerate cue: {label_txt.lower()} (key {key_hint})")
+            rb.clicked.connect(lambda _=False, m=mode: self.refine_requested.emit(m))
+            rb.hide()
+            header.addWidget(rb)
+            self._refine_btns.append(rb)
 
         self._copy_btn = QPushButton("Copy")
         self._copy_btn.setObjectName("CopyBtn")
@@ -2006,22 +2342,14 @@ class CueCard(QFrame):
         self._raw_label.hide()
         self._root.addWidget(self._raw_label)
 
-        # Section 1: রিঅ্যাকশন
-        self._reaction_box, self._reaction_title, self._reaction_label = self._make_section(
-            "রিঅ্যাকশন"
-        )
+        r_title, p_title, q_title = copilot.section_titles(self._language, self._call_mode)
+        self._reaction_box, self._reaction_title, self._reaction_label = self._make_section(r_title)
         self._root.addWidget(self._reaction_box)
 
-        # Section 2: পয়েন্ট · কথা বলার জন্য
-        self._point_box, self._point_title, self._point_label = self._make_section(
-            "পয়েন্ট · কথা বলার জন্য"
-        )
+        self._point_box, self._point_title, self._point_label = self._make_section(p_title)
         self._root.addWidget(self._point_box)
 
-        # Section 3: প্রশ্ন
-        self._question_box, self._question_title, self._question_label = self._make_section(
-            "প্রশ্ন"
-        )
+        self._question_box, self._question_title, self._question_label = self._make_section(q_title)
         self._root.addWidget(self._question_box)
 
         self._apply_layout_metrics()
@@ -2073,18 +2401,24 @@ class CueCard(QFrame):
             self._root.setSpacing(7)
             self._header_widget.setFixedHeight(20)
             self._copy_btn.setFixedHeight(20)
+            for rb in self._refine_btns:
+                rb.setFixedHeight(20)
             gap = 1
         elif self._view_mode == "pinned":
             self._root.setContentsMargins(18, 16, 18, 20)
             self._root.setSpacing(18)
             self._header_widget.setFixedHeight(24)
             self._copy_btn.setFixedHeight(24)
+            for rb in self._refine_btns:
+                rb.setFixedHeight(22)
             gap = 4
         else:
             self._root.setContentsMargins(28, 24, 28, 28)
             self._root.setSpacing(22)
             self._header_widget.setFixedHeight(28)
             self._copy_btn.setFixedHeight(28)
+            for rb in self._refine_btns:
+                rb.setFixedHeight(26)
             gap = 6
 
         for box in (self._reaction_box, self._point_box, self._question_box):
@@ -2100,7 +2434,8 @@ class CueCard(QFrame):
         ui = self._fonts["ui"]
         bn_med = self._fonts["bn_medium"]
         if is_float:
-            card_bg = "rgba(26, 26, 26, 170)" if is_dark else "rgba(255, 255, 255, 176)"
+            alpha = _float_card_alpha(self._float_opacity, is_dark)
+            card_bg = f"rgba(26, 26, 26, {alpha})" if is_dark else f"rgba(255, 255, 255, {alpha})"
             card_border = "rgba(255, 255, 255, 30)" if is_dark else "rgba(17, 17, 17, 28)"
             copy_hover = "rgba(255, 255, 255, 26)" if is_dark else "rgba(17, 17, 17, 18)"
         else:
@@ -2135,7 +2470,7 @@ class CueCard(QFrame):
                 font-size: {lbl_size}px;
                 font-weight: 500;
             }}
-            QPushButton#CopyBtn {{
+            QPushButton#CopyBtn, QPushButton#RefineBtn {{
                 background: transparent;
                 color: {t['text2']};
                 border: 1px solid {card_border};
@@ -2145,8 +2480,13 @@ class CueCard(QFrame):
                 font-size: 12px;
                 font-weight: 400;
             }}
-            QPushButton#CopyBtn:hover {{
+            QPushButton#RefineBtn {{
+                font-size: 11px;
+                padding: 0px 7px;
+            }}
+            QPushButton#CopyBtn:hover, QPushButton#RefineBtn:hover {{
                 background-color: {copy_hover};
+                color: {t['text']};
             }}
             """
         )
@@ -2158,10 +2498,31 @@ class CueCard(QFrame):
         size_px: int,
         color: str,
         line_height_pct: int,
+        *,
+        highlight_idx: int = -1,
     ) -> str:
-        escaped = html.escape(text.strip()).replace("\n", "<br/>")
         fam = html.escape(family)
         bn_fb = html.escape(self._fonts["bn_regular"])
+        is_dark = self._theme["bg"] == "#0F0F0F"
+        if highlight_idx >= 0:
+            sentences = _split_cue_sentences(text)
+            if sentences:
+                hl_i = highlight_idx % len(sentences)
+                hl_bg = "rgba(240, 68, 56, 0.20)" if is_dark else "rgba(217, 45, 32, 0.11)"
+                parts = []
+                for idx, sent in enumerate(sentences):
+                    esc = html.escape(sent).replace("\n", "<br/>")
+                    if idx == hl_i:
+                        parts.append(f'<span style="background-color: {hl_bg};">{esc}</span>')
+                    else:
+                        parts.append(esc)
+                body_html = " ".join(parts)
+                return (
+                    f"<div style=\"font-family: '{fam}', '{bn_fb}', 'Noto Sans Bengali', sans-serif; "
+                    f"font-size: {size_px}px; color: {color}; line-height: {line_height_pct}%;\">"
+                    f"{body_html}</div>"
+                )
+        escaped = html.escape(text.strip()).replace("\n", "<br/>")
         return (
             f"<div style=\"font-family: '{fam}', '{bn_fb}', 'Noto Sans Bengali', sans-serif; "
             f"font-size: {size_px}px; color: {color}; line-height: {line_height_pct}%;\">"
@@ -2180,8 +2541,58 @@ class CueCard(QFrame):
     def set_newest(self, is_newest: bool) -> None:
         if self._is_newest != is_newest:
             self._is_newest = is_newest
+            if not is_newest:
+                self._highlight_idx = -1
+            self._sync_refine_visibility()
             self._rendered_cache.clear()
             self._render_sections()
+
+    def set_can_refine(self, allowed: bool) -> None:
+        if self._can_refine != allowed:
+            self._can_refine = allowed
+            self._sync_refine_visibility()
+
+    def _sync_refine_visibility(self) -> None:
+        show = self._is_newest and self._can_refine and self._view_mode != "pinned"
+        for rb in self._refine_btns:
+            rb.setVisible(show)
+
+    def set_language(self, language: str) -> None:
+        lang = language if language in copilot.SECTION_TITLES else "bangla"
+        if lang != self._language:
+            self._language = lang
+            self._refresh_section_titles()
+
+    def set_call_mode(self, call_mode: str) -> None:
+        if call_mode != self._call_mode:
+            self._call_mode = call_mode
+            self._refresh_section_titles()
+
+    def _refresh_section_titles(self) -> None:
+        r_t, p_t, q_t = copilot.section_titles(self._language, self._call_mode)
+        self._reaction_title.setText(r_t)
+        self._point_title.setText(p_t)
+        self._question_title.setText(q_t)
+
+    def set_float_opacity(self, opacity_pct: int) -> None:
+        clamped = max(40, min(100, int(opacity_pct)))
+        if clamped != self._float_opacity:
+            self._float_opacity = clamped
+            if self._view_mode == "float":
+                self._apply_theme_styles()
+
+    def set_highlight_index(self, idx: int) -> None:
+        if self._highlight_idx != idx:
+            self._highlight_idx = idx
+            self._rendered_cache.pop("point", None)
+            self._render_sections()
+
+    def advance_highlight(self) -> None:
+        parsed = copilot.parse_cue_sections(self._raw_text)
+        sents = _split_cue_sentences(parsed["point"])
+        if not sents:
+            return
+        self.set_highlight_index((self._highlight_idx + 1) % len(sents))
 
     def set_base_pt(self, base_pt: int) -> None:
         if self._base_pt != base_pt:
@@ -2196,6 +2607,7 @@ class CueCard(QFrame):
             self._rendered_cache.clear()
             self._apply_layout_metrics()
             self._apply_theme_styles()
+            self._sync_refine_visibility()
             self._render_sections()
             self.refresh_geometry()
 
@@ -2233,11 +2645,18 @@ class CueCard(QFrame):
             family: str,
             size_px: int,
             lh_pct: int,
+            *,
+            hl_idx: int = -1,
         ) -> None:
             if text:
-                if self._rendered_cache.get(key) != text:
-                    label.setText(self._format_rich_text(text, family, size_px, body_color, lh_pct))
-                    self._rendered_cache[key] = text
+                cache_key = f"{text}|{hl_idx}"
+                if self._rendered_cache.get(key) != cache_key:
+                    label.setText(
+                        self._format_rich_text(
+                            text, family, size_px, body_color, lh_pct, highlight_idx=hl_idx
+                        )
+                    )
+                    self._rendered_cache[key] = cache_key
                 if box.isHidden():
                     box.show()
             else:
@@ -2245,10 +2664,6 @@ class CueCard(QFrame):
                 if not box.isHidden():
                     box.hide()
 
-        # Hind Siliguri's native line metrics are already ~1.6x its pixel size.
-        # Scale Qt RichText line-height relative to the font's natural height so
-        # visual leading matches CSS line-height: 1.6 (reaction/question) and 1.8 (point),
-        # tightened slightly in Float bar so a full 6-sentence prompt fits without scrolling.
         is_float = self._view_mode == "float"
         lh_rq = 94 if is_float else 100
         lh_pt = 98 if is_float else 112
@@ -2271,6 +2686,7 @@ class CueCard(QFrame):
             self._fonts["bn_regular"],
             p_px,
             lh_pt,
+            hl_idx=(self._highlight_idx if self._is_newest else -1),
         )
         _sync(
             "question",
@@ -2301,6 +2717,243 @@ class CueCard(QFrame):
         self._copy_btn.setStyleSheet("")
 
 
+class TurnRadarChip(QWidget):
+    """Calm pulsing 'Your turn' pill shown when the other speaker leaves a natural gap."""
+
+    def __init__(self, ui_family: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._ui = ui_family
+        self._theme = THEMES["light"]
+        self._compact = False
+        self._active = False
+        self._pulse = 0.0
+        self._anim = QVariantAnimation(self)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setDuration(1400)
+        self._anim.setLoopCount(-1)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.valueChanged.connect(self._on_tick)
+        sp = QSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        sp.setRetainSizeWhenHidden(True)
+        self.setSizePolicy(sp)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setToolTip("Speaker paused — a natural moment to jump in")
+        self._apply_size()
+        self.hide()
+
+    @property
+    def is_active(self) -> bool:
+        return self._active
+
+    def _text(self) -> str:
+        return "Your turn" if self._compact else "Your turn · jump in"
+
+    def _font(self) -> QFont:
+        f = QFont(self._ui)
+        f.setPixelSize(11 if self._compact else 12)
+        f.setWeight(QFont.Weight.DemiBold)
+        return f
+
+    def _apply_size(self) -> None:
+        import math
+
+        from PyQt6.QtGui import QFontMetricsF
+
+        h = 22 if self._compact else 26
+        text_w = QFontMetricsF(self._font()).horizontalAdvance(self._text())
+        self.setFixedSize(int(math.ceil(text_w)) + h + 12, h)
+        self.update()
+
+    def _on_tick(self, val: object) -> None:
+        self._pulse = float(val)  # type: ignore[arg-type]
+        self.update()
+
+    def set_theme(self, theme: dict[str, str]) -> None:
+        self._theme = theme
+        self.update()
+
+    def set_compact(self, compact: bool) -> None:
+        if compact != self._compact:
+            self._compact = compact
+            self._apply_size()
+
+    def set_active(self, active: bool) -> None:
+        if active == self._active:
+            return
+        self._active = active
+        if active:
+            self.show()
+            self._anim.start()
+        else:
+            self._anim.stop()
+            self._pulse = 0.0
+            self.hide()
+
+    def paintEvent(self, _event) -> None:  # type: ignore[override]
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        is_dark = self._theme["bg"] == "#0F0F0F"
+        red = QColor("#F04438" if is_dark else "#D92D20")
+        w = float(self.width())
+        h = float(self.height())
+        bg = QColor(28, 14, 13, 200) if is_dark else QColor(red)
+        if not is_dark:
+            bg.setAlpha(30)
+        border = QColor(red)
+        border.setAlpha(175 if is_dark else 155)
+        painter.setBrush(bg)
+        painter.setPen(QPen(border, 1.0))
+        painter.drawRoundedRect(QRectF(0.5, 0.5, w - 1.0, h - 1.0), h / 2.0 - 0.5, h / 2.0 - 0.5)
+
+        cx = h / 2.0 + 1.0
+        cy = h / 2.0
+        halo = QColor(red)
+        halo.setAlpha(int(120 * (1.0 - self._pulse)))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(halo)
+        hr = 3.5 + 4.5 * self._pulse
+        painter.drawEllipse(QPointF(cx, cy), hr, hr)
+        painter.setBrush(red)
+        painter.drawEllipse(QPointF(cx, cy), 3.5, 3.5)
+
+        painter.setPen(red)
+        painter.setFont(self._font())
+        painter.drawText(
+            QRectF(h + 1.0, 0.0, w - h - 4.0, h),
+            int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
+            self._text(),
+        )
+        painter.end()
+
+
+class BridgeCard(QFrame):
+    """Large, glanceable display of the selected offline bridge phrase (click to dismiss)."""
+
+    dismissed = pyqtSignal()
+
+    def __init__(self, fonts: dict[str, str], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._fonts = fonts
+        self._theme = THEMES["light"]
+        self._size_px = 22
+        self._floating = False
+        self._opacity = 62
+        self._kind = ""
+        self._key = ""
+        self._text = ""
+        self.setObjectName("BridgeCard")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Click to dismiss")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 9, 16, 11)
+        lay.setSpacing(3)
+        self._kind_lbl = QLabel()
+        self._kind_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        lay.addWidget(self._kind_lbl)
+        self._text_lbl = QLabel()
+        self._text_lbl.setWordWrap(True)
+        self._text_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self._text_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        lay.addWidget(self._text_lbl)
+        self.hide()
+
+    @property
+    def phrase(self) -> str:
+        return self._text
+
+    def set_phrase(self, kind_label: str, key_label: str, text: str) -> None:
+        self._kind, self._key, self._text = kind_label, key_label, text
+        self._render()
+
+    def set_theme(self, theme: dict[str, str]) -> None:
+        self._theme = theme
+        self._render()
+
+    def set_metrics(self, size_px: int, floating: bool, opacity: int) -> None:
+        self._size_px = size_px
+        self._floating = floating
+        self._opacity = opacity
+        self._render()
+
+    def _render(self) -> None:
+        t = self._theme
+        is_dark = t["bg"] == "#0F0F0F"
+        red = "#F04438" if is_dark else t["rec"]
+        if self._floating:
+            a = _float_card_alpha(self._opacity, is_dark)
+            bg = f"rgba(26, 26, 26, {a})" if is_dark else f"rgba(255, 255, 255, {a})"
+            border = "rgba(255, 255, 255, 30)" if is_dark else "rgba(17, 17, 17, 28)"
+        else:
+            bg, border = t["card"], t["line"]
+        self.setStyleSheet(
+            f"QFrame#BridgeCard {{ background-color: {bg}; border: 1px solid {border}; border-radius: 12px; }} "
+            f"QFrame#BridgeCard QLabel {{ background: transparent; border: none; }}"
+        )
+        self._kind_lbl.setStyleSheet(
+            f"color: {red}; font-family: '{self._fonts['ui']}', sans-serif; font-size: 11px; font-weight: 600;"
+        )
+        self._kind_lbl.setText(f"{self._key} · Bridge · {self._kind}" if self._key else "Bridge")
+        fam = html.escape(self._fonts["bn_medium"])
+        fb = html.escape(self._fonts["bn_regular"])
+        self._text_lbl.setText(
+            f"<div style=\"font-family: '{fam}', '{fb}', 'Noto Sans Bengali', sans-serif; "
+            f"font-size: {int(self._size_px)}px; color: {t['text']}; line-height: 104%;\">"
+            f"{html.escape(self._text)}</div>"
+        )
+
+    def mouseReleaseEvent(self, event) -> None:  # type: ignore[override]
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.dismissed.emit()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+
+class FloatUnlockPill(QWidget):
+    """Tiny clickable overlay sitting over the Float padlock while the main bar is click-through."""
+
+    unlocked = pyqtSignal()
+
+    def __init__(self) -> None:
+        super().__init__(None)
+        self.setWindowTitle("Tele-P Unlock")
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowDoesNotAcceptFocus
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setFixedSize(28, 28)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(1, 1, 1, 1)
+        layout.setSpacing(0)
+
+        self._btn = QPushButton()
+        self._btn.setFixedSize(26, 26)
+        self._btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn.setToolTip("Unlock Float bar (Ctrl+Shift+L)")
+        self._btn.clicked.connect(self.unlocked.emit)
+        layout.addWidget(self._btn)
+        self.set_appearance(dark=True, rec_color="#D92D20")
+
+    def set_appearance(self, dark: bool, rec_color: str) -> None:
+        bg = "rgba(32, 32, 32, 232)" if dark else "rgba(255, 255, 255, 238)"
+        hov = "rgba(48, 48, 48, 245)" if dark else "rgba(240, 240, 238, 248)"
+        border = "rgba(217, 45, 32, 180)"
+        self._btn.setIcon(QIcon(_make_icon_pixmap("lock", rec_color, 14)))
+        self._btn.setIconSize(QSize(14, 14))
+        self._btn.setStyleSheet(
+            f"QPushButton {{ background-color: {bg}; border: 1px solid {border}; border-radius: 8px; }} "
+            f"QPushButton:hover {{ background-color: {hov}; }}"
+        )
+
+
 class TelePWindow(QMainWindow):
     """Tele-P (টেলি-P) desktop window implementing all 5 Tele-P_Preview.html boards."""
 
@@ -2310,15 +2963,43 @@ class TelePWindow(QMainWindow):
         theme_name: str | None = None,
         *,
         show_splash: bool = True,
+        persist_settings: bool = True,
     ) -> None:
         super().__init__()
         self._fonts = fonts
-        self._theme_name = theme_name or _detect_system_theme()
+        self._persist_enabled = persist_settings
+        self._settings = app_settings.load_settings() if persist_settings else app_settings.AppSettings()
+
+        resolved_theme = theme_name or (self._settings.theme if self._settings.theme in THEMES else _detect_system_theme())
+        self._theme_name = resolved_theme
         self._theme = THEMES[self._theme_name]
-        self._base_pt = DEFAULT_BASE_PT
+        self._base_pt = self._settings.base_pt
+        self._language = self._settings.language
+        self._tone = self._settings.tone
+        self._pronoun = self._settings.pronoun
+        self._call_mode = self._settings.call_mode
+        self._custom_prompt = self._settings.custom_prompt
+        self._topic = self._settings.topic
+        self._float_opacity = self._settings.float_opacity
+        self._float_locked = False
+        self._reading_highlight = self._settings.reading_highlight
+        self._turn_radar = self._settings.turn_radar
+        self._bridge_enabled = self._settings.bridge_bar
+        self._bridge_active_idx = -1
+        self._turn_detector = copilot.TurnTakingDetector()
+        self._call_minutes = self._settings.call_minutes
+        self._call_remaining_sec = self._call_minutes * 60
+        self._active_slot_model = self._settings.model or copilot.MODEL
+        self._active_slot_key = "Key 1"
+        self._retry_notice_text = ""
+        self._deferred_view_mode = self._settings.view_mode if (persist_settings and show_splash) else "normal"
+        self._in_view_mode_switch = False
 
         self._worker: CopilotWorker | None = None
+        self._preflight_worker: PreflightWorker | None = None
         self._splash: SplashOverlay | None = None
+        self._tray: QSystemTrayIcon | None = None
+        self._unlock_pill: FloatUnlockPill | None = None
         self._active_card: CueCard | None = None
         self._cards: list[CueCard] = []
         self._restart_after_stop = False
@@ -2330,13 +3011,32 @@ class TelePWindow(QMainWindow):
         self._status_tooltip = ""
         self._saved_normal_geometry = None
         self._follow_bottom = True
+
         self._kwin_timer = QTimer(self)
         self._kwin_timer.setSingleShot(True)
         self._kwin_timer.timeout.connect(self._apply_pending_kwin_state)
         self._kwin_retry_timer = QTimer(self)
         self._kwin_retry_timer.setSingleShot(True)
         self._kwin_retry_timer.timeout.connect(self._apply_pending_kwin_state)
-        self._pending_kwin_args: tuple[bool, bool, int | None, int | None] | None = None
+        self._pending_kwin_args: tuple[bool, bool, int | None, int | None, tuple[int, int, int, int] | None] | None = None
+
+        self._call_timer = QTimer(self)
+        self._call_timer.setInterval(1000)
+        self._call_timer.timeout.connect(self._on_call_timer_tick)
+
+        self._pacing_timer = QTimer(self)
+        self._pacing_timer.setInterval(3200)
+        self._pacing_timer.timeout.connect(self._on_pacing_tick)
+
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(400)
+        self._save_timer.timeout.connect(self._flush_settings)
+
+        self._bridge_hide_timer = QTimer(self)
+        self._bridge_hide_timer.setSingleShot(True)
+        self._bridge_hide_timer.setInterval(8000)
+        self._bridge_hide_timer.timeout.connect(self._hide_bridge_card)
 
         self.setWindowTitle("Tele-P")
         if os.path.isfile(ICON_PATH):
@@ -2349,10 +3049,13 @@ class TelePWindow(QMainWindow):
         self.setMinimumSize(720, 560)
 
         self._build_ui()
+        self._apply_settings_to_controls()
         self._apply_theme()
         self._bind_shortcuts()
-        self._refresh_monitors(select_default=True)
+        self._refresh_monitors(select_default=not bool(self._settings.output_source))
         self._sync_ui_state()
+        if persist_settings:
+            self._init_tray()
 
         if show_splash:
             self._splash = SplashOverlay(fonts=self._fonts, parent=self._root_panel)
@@ -2407,12 +3110,25 @@ class TelePWindow(QMainWindow):
     def _build_sidebar(self) -> QFrame:
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(248)
-        layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(20, 20, 20, 20)
+        sidebar.setFixedWidth(260)
+        outer_sb = QVBoxLayout(sidebar)
+        outer_sb.setContentsMargins(0, 0, 0, 0)
+        outer_sb.setSpacing(0)
+
+        sb_scroll = QScrollArea()
+        sb_scroll.setObjectName("SidebarScroll")
+        sb_scroll.setWidgetResizable(True)
+        sb_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        sb_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        sb_scroll.viewport().setStyleSheet("background: transparent;")
+
+        sb_inner = QWidget()
+        sb_inner.setObjectName("SidebarInner")
+        layout = QVBoxLayout(sb_inner)
+        layout.setContentsMargins(16, 16, 16, 14)
         layout.setSpacing(0)
 
-        # 1. Brand header (36px logo + টেলি-P + Bangla teleprompter)
+        # 1. Brand header (36px logo + টেলি-P + live subtitle)
         brand_row = QHBoxLayout()
         brand_row.setSpacing(12)
         brand_row.setContentsMargins(0, 0, 0, 0)
@@ -2428,15 +3144,15 @@ class TelePWindow(QMainWindow):
         self._brand_name.setTextFormat(Qt.TextFormat.RichText)
         brand_text.addWidget(self._brand_name)
 
-        self._brand_sub = QLabel("Bangla teleprompter")
+        self._brand_sub = QLabel("Live call teleprompter")
         self._brand_sub.setObjectName("BrandSub")
         brand_text.addWidget(self._brand_sub)
 
         brand_row.addLayout(brand_text, 1)
         layout.addLayout(brand_row)
 
-        # 2. Status indicator row (margin-top: 28px)
-        layout.addSpacing(28)
+        # 2. Status indicator + Call countdown timer + active key/model slot badge
+        layout.addSpacing(14)
         status_row = QHBoxLayout()
         status_row.setSpacing(8)
         status_row.setContentsMargins(0, 0, 0, 0)
@@ -2447,36 +3163,52 @@ class TelePWindow(QMainWindow):
         self._sidebar_status_lbl = QLabel("Idle")
         self._sidebar_status_lbl.setObjectName("StatusText")
         status_row.addWidget(self._sidebar_status_lbl, 1)
+
+        self._sidebar_timer_btn = QPushButton("07:00")
+        self._sidebar_timer_btn.setObjectName("TimerBtn")
+        self._sidebar_timer_btn.setFixedHeight(22)
+        self._sidebar_timer_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._sidebar_timer_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._sidebar_timer_btn.setToolTip("Call timer (click to cycle 5 / 7 / 10 / 15 / 30 min)")
+        self._sidebar_timer_btn.clicked.connect(self._cycle_call_duration)
+        status_row.addWidget(self._sidebar_timer_btn)
         layout.addLayout(status_row)
 
-        # 3. Stop session button (margin-top: 12px, hidden when Idle/Error)
+        self._sidebar_slot_lbl = QLabel(_short_model_badge(self._active_slot_model, self._active_slot_key))
+        self._sidebar_slot_lbl.setObjectName("SlotBadge")
+        self._sidebar_slot_lbl.setContentsMargins(16, 2, 0, 0)
+        layout.addWidget(self._sidebar_slot_lbl)
+
+        # 3. Stop session button (hidden when Idle/Error)
         self._stop_session_wrap = QWidget()
+        self._stop_session_wrap.setObjectName("SidebarInner")
         stop_wrap_layout = QVBoxLayout(self._stop_session_wrap)
-        stop_wrap_layout.setContentsMargins(0, 12, 0, 0)
+        stop_wrap_layout.setContentsMargins(0, 10, 0, 0)
         stop_wrap_layout.setSpacing(0)
 
         self._stop_btn = QPushButton("Stop session")
         self._stop_btn.setObjectName("StopSessionBtn")
-        self._stop_btn.setFixedHeight(40)
+        self._stop_btn.setFixedHeight(38)
         self._stop_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._stop_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._stop_btn.clicked.connect(self.stop_listening)
         stop_wrap_layout.addWidget(self._stop_btn)
         layout.addWidget(self._stop_session_wrap)
 
-        # 4. View nav section (margin-top: 28px, padding-top: 16px, top border)
-        layout.addSpacing(28)
+        # 4. View nav section
+        layout.addSpacing(12)
         nav_frame = QFrame()
         nav_frame.setObjectName("SidebarSection")
         nav_layout = QVBoxLayout(nav_frame)
-        nav_layout.setContentsMargins(0, 16, 0, 0)
-        nav_layout.setSpacing(2)
+        nav_layout.setContentsMargins(0, 8, 0, 0)
+        nav_layout.setSpacing(1)
 
         # Row: Text size  A−  15  A+
         ts_row_w = QWidget()
-        ts_row_w.setFixedHeight(40)
+        ts_row_w.setObjectName("SidebarInner")
+        ts_row_w.setFixedHeight(36)
         ts_row = QHBoxLayout(ts_row_w)
-        ts_row.setContentsMargins(12, 0, 4, 0)
+        ts_row.setContentsMargins(10, 0, 2, 0)
         ts_row.setSpacing(0)
 
         self._ts_label = QLabel("Text size")
@@ -2485,7 +3217,7 @@ class TelePWindow(QMainWindow):
 
         self._font_dec_btn = QPushButton("A−")
         self._font_dec_btn.setObjectName("GhostIconBtn")
-        self._font_dec_btn.setFixedSize(32, 32)
+        self._font_dec_btn.setFixedSize(30, 30)
         self._font_dec_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._font_dec_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._font_dec_btn.setToolTip("Decrease text size (Ctrl+-)")
@@ -2494,13 +3226,13 @@ class TelePWindow(QMainWindow):
 
         self._font_val_lbl = QLabel(str(self._base_pt))
         self._font_val_lbl.setObjectName("FontValLbl")
-        self._font_val_lbl.setMinimumWidth(28)
+        self._font_val_lbl.setMinimumWidth(26)
         self._font_val_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         ts_row.addWidget(self._font_val_lbl)
 
         self._font_inc_btn = QPushButton("A+")
         self._font_inc_btn.setObjectName("GhostIconBtn")
-        self._font_inc_btn.setFixedSize(32, 32)
+        self._font_inc_btn.setFixedSize(30, 30)
         self._font_inc_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._font_inc_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._font_inc_btn.setToolTip("Increase text size (Ctrl++)")
@@ -2509,34 +3241,35 @@ class TelePWindow(QMainWindow):
 
         nav_layout.addWidget(ts_row_w)
 
-        # Row: Theme  [Sun | Moon] minimal rounded pill
+        # Row: Theme  [Sun | Moon]
         theme_row_w = QWidget()
-        theme_row_w.setFixedHeight(40)
+        theme_row_w.setObjectName("SidebarInner")
+        theme_row_w.setFixedHeight(36)
         theme_row = QHBoxLayout(theme_row_w)
-        theme_row.setContentsMargins(12, 0, 12, 0)
+        theme_row.setContentsMargins(10, 0, 10, 0)
         theme_row.setSpacing(8)
 
         self._theme_label = QLabel("Theme")
         self._theme_label.setObjectName("NavText")
         theme_row.addWidget(self._theme_label, 1)
 
-        self._sidebar_theme_btn = ThemeTogglePill(width=56, height=28)
+        self._sidebar_theme_btn = ThemeTogglePill(width=52, height=26)
         self._sidebar_theme_btn.clicked.connect(self.toggle_theme)
         theme_row.addWidget(self._sidebar_theme_btn)
 
         nav_layout.addWidget(theme_row_w)
 
-        # Row: Float bar (top-center horizontal teleprompter over any call/meeting)
+        # Row: Float bar
         self._float_row_btn = QPushButton()
         self._float_row_btn.setObjectName("NavRowBtn")
-        self._float_row_btn.setFixedHeight(40)
+        self._float_row_btn.setFixedHeight(36)
         self._float_row_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._float_row_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._float_row_btn.setToolTip("Float top-center bar over any window (Ctrl+Shift+F)")
         self._float_row_btn.clicked.connect(lambda: self.set_floating(not self._is_floating))
 
         float_row = QHBoxLayout(self._float_row_btn)
-        float_row.setContentsMargins(12, 0, 12, 0)
+        float_row.setContentsMargins(10, 0, 10, 0)
         float_row.setSpacing(10)
 
         self._float_icon_lbl = QLabel()
@@ -2554,16 +3287,16 @@ class TelePWindow(QMainWindow):
 
         nav_layout.addWidget(self._float_row_btn)
 
-        # Row: Pin on top (icon + label + 32x18 toggle pill)
+        # Row: Pin on top
         self._pin_row_btn = QPushButton()
         self._pin_row_btn.setObjectName("NavRowBtn")
-        self._pin_row_btn.setFixedHeight(40)
+        self._pin_row_btn.setFixedHeight(36)
         self._pin_row_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._pin_row_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._pin_row_btn.clicked.connect(lambda: self.set_pinned(not self._is_pinned))
 
         pin_row = QHBoxLayout(self._pin_row_btn)
-        pin_row.setContentsMargins(12, 0, 12, 0)
+        pin_row.setContentsMargins(10, 0, 10, 0)
         pin_row.setSpacing(10)
 
         self._pin_icon_lbl = QLabel()
@@ -2581,16 +3314,90 @@ class TelePWindow(QMainWindow):
 
         nav_layout.addWidget(self._pin_row_btn)
 
-        # Row: Clear cues (trash icon + label; disabled when 0 cues)
+        # Row: Reading guide (sentence pacing highlight while paused)
+        self._guide_row_btn = QPushButton()
+        self._guide_row_btn.setObjectName("NavRowBtn")
+        self._guide_row_btn.setFixedHeight(36)
+        self._guide_row_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._guide_row_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._guide_row_btn.setToolTip("Highlight current sentence gently while paused")
+        self._guide_row_btn.clicked.connect(self._toggle_reading_highlight)
+
+        guide_row = QHBoxLayout(self._guide_row_btn)
+        guide_row.setContentsMargins(10, 0, 10, 0)
+        guide_row.setSpacing(10)
+
+        self._guide_icon_lbl = QLabel()
+        self._guide_icon_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        guide_row.addWidget(self._guide_icon_lbl)
+
+        self._guide_text_lbl = QLabel("Reading guide")
+        self._guide_text_lbl.setObjectName("NavText")
+        self._guide_text_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        guide_row.addWidget(self._guide_text_lbl, 1)
+
+        self._guide_pill = TogglePill()
+        self._guide_pill.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        guide_row.addWidget(self._guide_pill)
+
+        nav_layout.addWidget(self._guide_row_btn)
+
+        # Row: Jump-in radar (turn-taking gap indicator)
+        self._radar_row_btn = QPushButton()
+        self._radar_row_btn.setObjectName("NavRowBtn")
+        self._radar_row_btn.setFixedHeight(36)
+        self._radar_row_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._radar_row_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._radar_row_btn.setToolTip("Show a calm 'Your turn' cue when the speaker pauses")
+        self._radar_row_btn.clicked.connect(self._toggle_turn_radar)
+        radar_row = QHBoxLayout(self._radar_row_btn)
+        radar_row.setContentsMargins(10, 0, 10, 0)
+        radar_row.setSpacing(10)
+        self._radar_icon_lbl = QLabel()
+        self._radar_icon_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        radar_row.addWidget(self._radar_icon_lbl)
+        self._radar_text_lbl = QLabel("Jump-in radar")
+        self._radar_text_lbl.setObjectName("NavText")
+        self._radar_text_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        radar_row.addWidget(self._radar_text_lbl, 1)
+        self._radar_pill = TogglePill()
+        self._radar_pill.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        radar_row.addWidget(self._radar_pill)
+        nav_layout.addWidget(self._radar_row_btn)
+
+        # Row: Bridge phrases (F1–F4 instant offline fillers)
+        self._bridge_row_btn = QPushButton()
+        self._bridge_row_btn.setObjectName("NavRowBtn")
+        self._bridge_row_btn.setFixedHeight(36)
+        self._bridge_row_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._bridge_row_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._bridge_row_btn.setToolTip("Instant offline rescue phrases on F1–F4 during a call")
+        self._bridge_row_btn.clicked.connect(self._toggle_bridge_bar)
+        bridge_row = QHBoxLayout(self._bridge_row_btn)
+        bridge_row.setContentsMargins(10, 0, 10, 0)
+        bridge_row.setSpacing(10)
+        self._bridge_icon_lbl = QLabel()
+        self._bridge_icon_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        bridge_row.addWidget(self._bridge_icon_lbl)
+        self._bridge_text_lbl = QLabel("Bridge phrases")
+        self._bridge_text_lbl.setObjectName("NavText")
+        self._bridge_text_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        bridge_row.addWidget(self._bridge_text_lbl, 1)
+        self._bridge_pill = TogglePill()
+        self._bridge_pill.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        bridge_row.addWidget(self._bridge_pill)
+        nav_layout.addWidget(self._bridge_row_btn)
+
+        # Row: Clear cues
         self._clear_btn = QPushButton()
         self._clear_btn.setObjectName("NavRowBtn")
-        self._clear_btn.setFixedHeight(40)
+        self._clear_btn.setFixedHeight(36)
         self._clear_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._clear_btn.clicked.connect(self.clear_cards)
 
         clear_row = QHBoxLayout(self._clear_btn)
-        clear_row.setContentsMargins(12, 0, 12, 0)
+        clear_row.setContentsMargins(10, 0, 10, 0)
         clear_row.setSpacing(10)
 
         self._clear_icon_lbl = QLabel()
@@ -2608,16 +3415,137 @@ class TelePWindow(QMainWindow):
         # 5. Flex spacer pushing settings to bottom
         layout.addStretch(1)
 
-        # 6. Bottom settings (Output, Model, Audio)
+        # 6. Bottom settings (Mode, Custom rules, Topic, Language/Tone/Pronoun, Output, Model, Audio + Test)
         settings_frame = QFrame()
         settings_frame.setObjectName("SidebarSection")
         settings_layout = QVBoxLayout(settings_frame)
-        settings_layout.setContentsMargins(0, 16, 0, 0)
-        settings_layout.setSpacing(14)
+        settings_layout.setContentsMargins(0, 8, 0, 0)
+        settings_layout.setSpacing(6)
+
+        # Call Mode bundle selector (6 presets: Babel Audio, Interview, Zoom/Meet, Presentation, Podcast, Custom)
+        mode_group = QVBoxLayout()
+        mode_group.setSpacing(3)
+        mode_lbl = QLabel("Mode")
+        mode_lbl.setObjectName("FieldLabel")
+        mode_group.addWidget(mode_lbl)
+
+        self._mode_combo = MinimalComboBox()
+        self._mode_combo.setObjectName("MinimalSelect")
+        for key, label_txt, tip in copilot.CALL_MODES:
+            self._mode_combo.addItem(label_txt, key)
+            idx = self._mode_combo.count() - 1
+            self._mode_combo.setItemData(idx, tip, Qt.ItemDataRole.ToolTipRole)
+        self._mode_combo.currentIndexChanged.connect(self._on_call_mode_changed)
+        mode_group.addWidget(self._mode_combo)
+        settings_layout.addLayout(mode_group)
+
+        # Custom scenario instructions (visible only when Mode == Custom)
+        self._custom_prompt_wrap = QWidget()
+        self._custom_prompt_wrap.setObjectName("SidebarInner")
+        custom_layout = QVBoxLayout(self._custom_prompt_wrap)
+        custom_layout.setContentsMargins(0, 0, 0, 0)
+        custom_layout.setSpacing(3)
+        custom_lbl = QLabel("Custom rules")
+        custom_lbl.setObjectName("FieldLabel")
+        custom_layout.addWidget(custom_lbl)
+        self._custom_prompt_input = QLineEdit()
+        self._custom_prompt_input.setObjectName("TopicInput")
+        self._custom_prompt_input.setMaxLength(app_settings.MAX_CUSTOM_PROMPT_LEN)
+        self._custom_prompt_input.setPlaceholderText("e.g. Short answers, skip questions…")
+        self._custom_prompt_input.textChanged.connect(self._on_custom_prompt_changed)
+        self._custom_prompt_input.returnPressed.connect(self._on_custom_prompt_submitted)
+        custom_layout.addWidget(self._custom_prompt_input)
+        self._custom_prompt_wrap.hide()
+        settings_layout.addWidget(self._custom_prompt_wrap)
+
+        # Topic seed (sanitized context)
+        topic_group = QVBoxLayout()
+        topic_group.setSpacing(3)
+        topic_lbl = QLabel("Topic")
+        topic_lbl.setObjectName("FieldLabel")
+        topic_group.addWidget(topic_lbl)
+
+        self._topic_input = QLineEdit()
+        self._topic_input.setObjectName("TopicInput")
+        self._topic_input.setMaxLength(app_settings.MAX_TOPIC_LEN)
+        self._topic_input.setPlaceholderText("Optional call topic…")
+        self._topic_input.textChanged.connect(self._on_topic_changed)
+        topic_group.addWidget(self._topic_input)
+        settings_layout.addLayout(topic_group)
+
+        # Language & Tone compact row
+        preset_row = QHBoxLayout()
+        preset_row.setSpacing(6)
+
+        lang_col = QVBoxLayout()
+        lang_col.setSpacing(4)
+        lang_lbl = QLabel("Language")
+        lang_lbl.setObjectName("FieldLabel")
+        lang_col.addWidget(lang_lbl)
+        self._lang_combo = MinimalComboBox()
+        self._lang_combo.setObjectName("MinimalSelect")
+        self._lang_combo.setMinimumContentsLength(2)
+        self._lang_combo.setMinimumWidth(92)
+        for label_txt, key in (("Bangla", "bangla"), ("English", "english"), ("Hindi", "hindi")):
+            self._lang_combo.addItem(label_txt, key)
+        self._lang_combo.currentIndexChanged.connect(self._on_language_changed)
+        lang_col.addWidget(self._lang_combo)
+        preset_row.addLayout(lang_col, 1)
+
+        tone_col = QVBoxLayout()
+        tone_col.setSpacing(4)
+        tone_lbl = QLabel("Tone")
+        tone_lbl.setObjectName("FieldLabel")
+        tone_col.addWidget(tone_lbl)
+        self._tone_combo = MinimalComboBox()
+        self._tone_combo.setObjectName("MinimalSelect")
+        self._tone_combo.setMinimumContentsLength(2)
+        self._tone_combo.setMinimumWidth(92)
+        for label_txt, key in (
+            ("Natural", "natural"),
+            ("Casual", "casual"),
+            ("Formal", "semi_formal"),
+            ("Banglish", "banglish"),
+        ):
+            self._tone_combo.addItem(label_txt, key)
+        self._tone_combo.currentIndexChanged.connect(self._on_tone_changed)
+        tone_col.addWidget(self._tone_combo)
+        preset_row.addLayout(tone_col, 1)
+        settings_layout.addLayout(preset_row)
+
+        # Pronoun switch (আপনি / তুমি — hidden for English)
+        self._pronoun_wrap = QWidget()
+        self._pronoun_wrap.setObjectName("SidebarInner")
+        pro_row = QHBoxLayout(self._pronoun_wrap)
+        pro_row.setContentsMargins(0, 0, 0, 0)
+        pro_row.setSpacing(6)
+        pro_lbl = QLabel("Address")
+        pro_lbl.setObjectName("FieldLabel")
+        pro_row.addWidget(pro_lbl)
+        pro_row.addStretch(1)
+
+        self._apni_btn = QPushButton("আপনি")
+        self._apni_btn.setObjectName("PronounBtn")
+        self._apni_btn.setCheckable(True)
+        self._apni_btn.setFixedHeight(24)
+        self._apni_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._apni_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._apni_btn.clicked.connect(lambda: self._set_pronoun("apni"))
+        pro_row.addWidget(self._apni_btn)
+
+        self._tumi_btn = QPushButton("তুমি")
+        self._tumi_btn.setObjectName("PronounBtn")
+        self._tumi_btn.setCheckable(True)
+        self._tumi_btn.setFixedHeight(24)
+        self._tumi_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._tumi_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._tumi_btn.clicked.connect(lambda: self._set_pronoun("tumi"))
+        pro_row.addWidget(self._tumi_btn)
+        settings_layout.addWidget(self._pronoun_wrap)
 
         # Output
         out_group = QVBoxLayout()
-        out_group.setSpacing(6)
+        out_group.setSpacing(4)
         out_lbl = QLabel("Output")
         out_lbl.setObjectName("FieldLabel")
         out_group.addWidget(out_lbl)
@@ -2642,7 +3570,7 @@ class TelePWindow(QMainWindow):
 
         # Model
         mod_group = QVBoxLayout()
-        mod_group.setSpacing(6)
+        mod_group.setSpacing(4)
         mod_lbl = QLabel("Model")
         mod_lbl.setObjectName("FieldLabel")
         mod_group.addWidget(mod_lbl)
@@ -2655,18 +3583,39 @@ class TelePWindow(QMainWindow):
         mod_group.addWidget(self._model_combo)
         settings_layout.addLayout(mod_group)
 
-        # Audio meter
+        # Audio meter + Pre-flight Test button
         aud_group = QVBoxLayout()
-        aud_group.setSpacing(8)
+        aud_group.setSpacing(5)
+        aud_hdr = QHBoxLayout()
+        aud_hdr.setContentsMargins(0, 0, 0, 0)
         aud_lbl = QLabel("Audio")
         aud_lbl.setObjectName("FieldLabel")
-        aud_group.addWidget(aud_lbl)
+        aud_hdr.addWidget(aud_lbl, 1)
+
+        self._preflight_btn = QPushButton("Test")
+        self._preflight_btn.setObjectName("PreflightBtn")
+        self._preflight_btn.setFixedHeight(22)
+        self._preflight_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._preflight_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._preflight_btn.setToolTip("Check Gemini latency and loopback audio signal")
+        self._preflight_btn.clicked.connect(self.run_preflight_check)
+        aud_hdr.addWidget(self._preflight_btn)
+        aud_group.addLayout(aud_hdr)
 
         self._level_meter = AudioLevelMeter()
         aud_group.addWidget(self._level_meter)
+
+        self._preflight_status_lbl = QLabel("")
+        self._preflight_status_lbl.setObjectName("PreflightStatus")
+        self._preflight_status_lbl.setWordWrap(True)
+        self._preflight_status_lbl.hide()
+        aud_group.addWidget(self._preflight_status_lbl)
+
         settings_layout.addLayout(aud_group)
 
         layout.addWidget(settings_frame)
+        sb_scroll.setWidget(sb_inner)
+        outer_sb.addWidget(sb_scroll)
         return sidebar
 
     def _build_pinned_header(self) -> QFrame:
@@ -2754,6 +3703,26 @@ class TelePWindow(QMainWindow):
         self._float_status_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         row.addWidget(self._float_status_lbl)
 
+        self._float_timer_btn = QPushButton("07:00")
+        self._float_timer_btn.setObjectName("TimerBtn")
+        self._float_timer_btn.setFixedHeight(22)
+        self._float_timer_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._float_timer_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._float_timer_btn.setToolTip("Call timer (click to cycle duration)")
+        self._float_timer_btn.clicked.connect(self._cycle_call_duration)
+        row.addWidget(self._float_timer_btn)
+
+        self._float_slot_lbl = QLabel(_short_model_badge(self._active_slot_model, self._active_slot_key))
+        self._float_slot_lbl.setObjectName("SlotBadge")
+        self._float_slot_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        row.addWidget(self._float_slot_lbl)
+
+        self._float_retry_lbl = QLabel("")
+        self._float_retry_lbl.setObjectName("RetryChip")
+        self._float_retry_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._float_retry_lbl.hide()
+        row.addWidget(self._float_retry_lbl)
+
         row.addStretch(1)
 
         self._float_action_btn = QPushButton("Start")
@@ -2765,7 +3734,24 @@ class TelePWindow(QMainWindow):
         self._float_action_btn.clicked.connect(self._on_main_action_clicked)
         row.addWidget(self._float_action_btn)
 
-        row.addSpacing(2)
+        self._float_opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self._float_opacity_slider.setObjectName("OpacitySlider")
+        self._float_opacity_slider.setRange(40, 100)
+        self._float_opacity_slider.setValue(self._float_opacity)
+        self._float_opacity_slider.setFixedWidth(64)
+        self._float_opacity_slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._float_opacity_slider.setToolTip(f"Float opacity: {self._float_opacity}%")
+        self._float_opacity_slider.valueChanged.connect(self.set_float_opacity)
+        row.addWidget(self._float_opacity_slider)
+
+        self._float_lock_btn = QPushButton()
+        self._float_lock_btn.setObjectName("GhostIconBtn")
+        self._float_lock_btn.setFixedSize(26, 26)
+        self._float_lock_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._float_lock_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._float_lock_btn.setToolTip("Lock click-through (Ctrl+Shift+L or tray menu to unlock)")
+        self._float_lock_btn.clicked.connect(lambda: self.set_float_locked(not self._float_locked))
+        row.addWidget(self._float_lock_btn)
 
         self._float_theme_btn = ThemeTogglePill(width=48, height=24)
         self._float_theme_btn.clicked.connect(self.toggle_theme)
@@ -2773,7 +3759,7 @@ class TelePWindow(QMainWindow):
 
         self._float_dec_btn = QPushButton("A−")
         self._float_dec_btn.setObjectName("GhostIconBtn")
-        self._float_dec_btn.setFixedSize(28, 28)
+        self._float_dec_btn.setFixedSize(26, 26)
         self._float_dec_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._float_dec_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._float_dec_btn.clicked.connect(lambda: self.adjust_font_size(-1))
@@ -2781,7 +3767,7 @@ class TelePWindow(QMainWindow):
 
         self._float_inc_btn = QPushButton("A+")
         self._float_inc_btn.setObjectName("GhostIconBtn")
-        self._float_inc_btn.setFixedSize(28, 28)
+        self._float_inc_btn.setFixedSize(26, 26)
         self._float_inc_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._float_inc_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._float_inc_btn.clicked.connect(lambda: self.adjust_font_size(+1))
@@ -2838,6 +3824,18 @@ class TelePWindow(QMainWindow):
         err_outer.addWidget(self._error_banner)
         self._error_wrap.hide()
         layout.addWidget(self._error_wrap)
+
+        # 1b. Calm inline reconnect / failover retry status chip
+        self._retry_wrap = QWidget()
+        self._retry_wrap.setObjectName("ErrorWrap")
+        retry_outer = QHBoxLayout(self._retry_wrap)
+        retry_outer.setContentsMargins(32, 10, 32, 0)
+        retry_outer.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._retry_banner_lbl = QLabel("")
+        self._retry_banner_lbl.setObjectName("RetryChip")
+        retry_outer.addWidget(self._retry_banner_lbl)
+        self._retry_wrap.hide()
+        layout.addWidget(self._retry_wrap)
 
         # 2. Stacked view: Idle empty state (index 0) vs Cue feed (index 1)
         self._stage_stack = QStackedWidget()
@@ -2914,6 +3912,59 @@ class TelePWindow(QMainWindow):
         self._stage_stack.setCurrentIndex(0)
         layout.addWidget(self._stage_stack, 1)
 
+        # 2b. Live assist strip: turn-taking radar chip + F1–F4 bridge phrases (session only)
+        self._assist_wrap = QWidget()
+        self._assist_wrap.setObjectName("MainArea")
+        assist_outer = QHBoxLayout(self._assist_wrap)
+        assist_outer.setContentsMargins(32, 8, 32, 0)
+        assist_outer.setSpacing(0)
+        self._assist_outer_layout = assist_outer
+        assist_outer.addStretch(1)
+
+        self._assist_col = QWidget()
+        self._assist_col.setObjectName("MainArea")
+        self._assist_col.setMaximumWidth(880)
+        self._assist_col.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        assist_col = QVBoxLayout(self._assist_col)
+        assist_col.setContentsMargins(0, 0, 0, 0)
+        assist_col.setSpacing(8)
+
+        self._bridge_card = BridgeCard(self._fonts)
+        self._bridge_card.dismissed.connect(self._hide_bridge_card)
+        assist_col.addWidget(self._bridge_card)
+
+        self._assist_row_w = QWidget()
+        self._assist_row_w.setObjectName("MainArea")
+        assist_row = QHBoxLayout(self._assist_row_w)
+        assist_row.setContentsMargins(0, 0, 0, 0)
+        assist_row.setSpacing(6)
+        self._radar_chip = TurnRadarChip(self._fonts["ui"])
+        assist_row.addWidget(self._radar_chip)
+        assist_row.addStretch(1)
+
+        self._bridge_pills_wrap = QWidget()
+        self._bridge_pills_wrap.setObjectName("MainArea")
+        pills_row = QHBoxLayout(self._bridge_pills_wrap)
+        pills_row.setContentsMargins(0, 0, 0, 0)
+        pills_row.setSpacing(6)
+        self._bridge_btns: list[QPushButton] = []
+        for idx in range(len(copilot.BRIDGE_KINDS)):
+            bb = QPushButton()
+            bb.setObjectName("BridgeBtn")
+            bb.setFixedHeight(26)
+            bb.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            bb.setCursor(Qt.CursorShape.PointingHandCursor)
+            bb.clicked.connect(lambda _=False, i=idx: self.show_bridge_phrase(i))
+            pills_row.addWidget(bb)
+            self._bridge_btns.append(bb)
+        assist_row.addWidget(self._bridge_pills_wrap)
+        assist_col.addWidget(self._assist_row_w)
+
+        assist_outer.addWidget(self._assist_col, 100)
+        assist_outer.addStretch(1)
+        self._assist_wrap.hide()
+        layout.addWidget(self._assist_wrap)
+
         # 3. Bottom centred action dock
         self._action_dock = ActionDock(self._fonts["ui"])
         self._action_dock.clicked.connect(self._on_main_action_clicked)
@@ -2948,17 +3999,38 @@ class TelePWindow(QMainWindow):
         self._pin_to_float_btn.setIcon(QIcon(_make_icon_pixmap("float", t["text2"], 15)))
         self._pin_to_float_btn.setIconSize(QSize(15, 15))
         self._pin_icon_lbl.setPixmap(_make_icon_pixmap("pin", t["text2"], 16))
+        self._guide_icon_lbl.setPixmap(_make_icon_pixmap("guide", t["text2"], 16))
+        lock_kind = "lock" if self._float_locked else "unlock"
+        lock_color = t["rec"] if self._float_locked else t["text2"]
+        self._float_lock_btn.setIcon(QIcon(_make_icon_pixmap(lock_kind, lock_color, 14)))
+        self._float_lock_btn.setIconSize(QSize(14, 14))
+        self._float_lock_btn.setToolTip(
+            "Float bar locked (click-through). Unlock via tray menu or Ctrl+Shift+L"
+            if self._float_locked
+            else "Lock click-through (Ctrl+Shift+L or tray menu to unlock)"
+        )
         self._refresh_btn.setIcon(QIcon(_make_icon_pixmap("refresh", t["text2"], 14)))
         self._refresh_btn.setIconSize(QSize(14, 14))
+        self._lang_combo.set_chevron_color(t["text3"])
+        self._tone_combo.set_chevron_color(t["text3"])
+        self._mode_combo.set_chevron_color(t["text3"])
         self._pin_pill.set_state(self._is_pinned, t["text3"], t["ink"], t["on_ink"])
         self._float_pill.set_state(self._is_floating, t["text3"], t["ink"], t["on_ink"])
+        self._guide_pill.set_state(self._reading_highlight, t["text3"], t["ink"], t["on_ink"])
+        self._radar_pill.set_state(self._turn_radar, t["text3"], t["ink"], t["on_ink"])
+        self._bridge_pill.set_state(self._bridge_enabled, t["text3"], t["ink"], t["on_ink"])
+        self._radar_icon_lbl.setPixmap(_make_icon_pixmap("radar", t["text2"], 16))
+        self._bridge_icon_lbl.setPixmap(_make_icon_pixmap("bridge", t["text2"], 16))
+        self._radar_chip.set_theme(t)
+        self._bridge_card.set_theme(t)
+        self._apply_assist_metrics()
         self._sidebar_theme_btn.set_theme_state(is_dark, t)
         self._pinned_theme_btn.set_theme_state(is_dark, t)
         self._float_theme_btn.set_theme_state(is_dark, t)
         self._update_clear_btn_style()
 
-        self._root_panel.set_appearance(self._is_floating, is_dark, t["bg"])
-        self._float_header.set_dark(is_dark)
+        self._root_panel.set_appearance(self._is_floating, is_dark, t["bg"], self._float_opacity)
+        self._float_header.set_dark(is_dark, self._float_opacity)
 
         win_bg = "transparent" if self._is_floating else t["bg"]
         area_bg = "transparent" if self._is_floating else t["bg"]
@@ -2968,6 +4040,16 @@ class TelePWindow(QMainWindow):
             else t["err_bg"]
         )
         sb_margin = "4px 4px 12px 0px" if self._is_floating else "4px 2px"
+        bridge_bg = (
+            ("rgba(26, 26, 26, 204)" if is_dark else "rgba(255, 255, 255, 218)")
+            if self._is_floating
+            else "transparent"
+        )
+        bridge_border = (
+            ("rgba(255, 255, 255, 34)" if is_dark else "rgba(17, 17, 17, 30)")
+            if self._is_floating
+            else t["line"]
+        )
         self._scroll.viewport().setAutoFillBackground(not self._is_floating)
         self._scroll.viewport().setStyleSheet(f"background: {area_bg};")
         self.setStyleSheet(
@@ -2993,6 +4075,13 @@ class TelePWindow(QMainWindow):
                 background-color: {t['card']};
                 border-right: 1px solid {t['line']};
             }}
+            QScrollArea#SidebarScroll {{
+                background: transparent;
+                border: none;
+            }}
+            QWidget#SidebarInner {{
+                background: transparent;
+            }}
             QFrame#PinnedHeader {{
                 background-color: {t['card']};
                 border-bottom: 1px solid {t['line']};
@@ -3004,6 +4093,106 @@ class TelePWindow(QMainWindow):
             QFrame#SidebarSection {{
                 background: transparent;
                 border-top: 1px solid {t['line']};
+            }}
+            QPushButton#TimerBtn {{
+                background: transparent;
+                color: {t['text2']};
+                border: 1px solid {t['line']};
+                border-radius: 6px;
+                padding: 0px 6px;
+                font-family: '{ui}', sans-serif;
+                font-size: 11px;
+                font-weight: 500;
+            }}
+            QPushButton#TimerBtn:hover {{
+                background-color: {t['field']};
+                color: {t['text']};
+            }}
+            QLabel#SlotBadge {{
+                background: transparent;
+                color: {t['text3']};
+                font-family: '{ui}', sans-serif;
+                font-size: 11px;
+            }}
+            QLabel#RetryChip {{
+                background-color: {t['field']};
+                color: {t['text2']};
+                border: 1px solid {t['line']};
+                border-radius: 10px;
+                padding: 2px 10px;
+                font-family: '{ui}', sans-serif;
+                font-size: 11px;
+                font-weight: 500;
+            }}
+            QLineEdit#TopicInput {{
+                background-color: {t['field']};
+                color: {t['text']};
+                border: 1px solid {t['line']};
+                border-radius: 8px;
+                padding: 0px 8px;
+                height: 30px;
+                font-family: '{ui}', '{self._fonts['bn_regular']}', sans-serif;
+                font-size: 12px;
+            }}
+            QLineEdit#TopicInput:focus {{
+                border-color: {t['text3']};
+            }}
+            QPushButton#PronounBtn {{
+                background-color: transparent;
+                color: {t['text2']};
+                border: 1px solid {t['line']};
+                border-radius: 6px;
+                padding: 0px 9px;
+                font-family: '{self._fonts['bn_medium']}', '{self._fonts['bn_regular']}', 'Noto Sans Bengali', sans-serif;
+                font-size: 12px;
+            }}
+            QPushButton#PronounBtn:hover {{
+                background-color: {t['field']};
+            }}
+            QPushButton#PronounBtn:checked {{
+                background-color: {t['ink']};
+                color: {t['on_ink']};
+                border: 1px solid {t['ink']};
+            }}
+            QPushButton#PreflightBtn {{
+                background: transparent;
+                color: {t['text2']};
+                border: 1px solid {t['line']};
+                border-radius: 6px;
+                padding: 0px 8px;
+                font-family: '{ui}', sans-serif;
+                font-size: 11px;
+                font-weight: 500;
+            }}
+            QPushButton#PreflightBtn:hover:!disabled {{
+                background-color: {t['field']};
+                color: {t['text']};
+            }}
+            QPushButton#PreflightBtn:disabled {{
+                color: {t['text3']};
+            }}
+            QLabel#PreflightStatus {{
+                background: transparent;
+                color: {t['text3']};
+                font-family: '{ui}', sans-serif;
+                font-size: 11px;
+            }}
+            QSlider#OpacitySlider::groove:horizontal {{
+                background: {t['line']};
+                height: 4px;
+                border-radius: 2px;
+            }}
+            QSlider#OpacitySlider::sub-page:horizontal {{
+                background: {t['text3']};
+                height: 4px;
+                border-radius: 2px;
+            }}
+            QSlider#OpacitySlider::handle:horizontal {{
+                background: {t['ink']};
+                width: 12px;
+                height: 12px;
+                margin: -4px 0px;
+                border-radius: 6px;
             }}
             QLabel#BrandSub, QLabel#FieldLabel, QLabel#FontValLbl {{
                 background: transparent;
@@ -3133,6 +4322,20 @@ class TelePWindow(QMainWindow):
                 font-size: 20px;
                 font-weight: 500;
             }}
+            QPushButton#BridgeBtn {{
+                background-color: {bridge_bg};
+                color: {t['text2']};
+                border: 1px solid {bridge_border};
+                border-radius: 8px;
+                padding: 0px 9px;
+                font-family: '{ui}', sans-serif;
+                font-size: 11px;
+                font-weight: 500;
+            }}
+            QPushButton#BridgeBtn:hover {{
+                background-color: {t['field']};
+                color: {t['text']};
+            }}
             QLabel#IdleSub {{
                 background: transparent;
                 color: {t['text2']};
@@ -3156,8 +4359,15 @@ class TelePWindow(QMainWindow):
         )
 
         for card in self._cards:
+            card.set_float_opacity(self._float_opacity)
             card.set_theme(t)
+        if self._unlock_pill is not None:
+            self._unlock_pill.set_appearance(is_dark, t["rec"])
         self._sync_status_visuals()
+        self._sync_timer_display()
+        self._sync_slot_display()
+        self._sync_retry_display()
+        self._sync_pronoun_buttons()
 
     def _update_clear_btn_style(self) -> None:
         t = self._theme
@@ -3179,21 +4389,29 @@ class TelePWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+-"), self, activated=lambda: self.adjust_font_size(-1))
         QShortcut(QKeySequence("Ctrl+Shift+D"), self, activated=self.toggle_theme)
         QShortcut(QKeySequence("Ctrl+Shift+F"), self, activated=lambda: self.set_floating(not self._is_floating))
+        QShortcut(QKeySequence("Ctrl+Shift+L"), self, activated=lambda: self.set_float_locked(not self._float_locked))
 
-    def set_theme_name(self, theme_name: str) -> None:
+    def set_theme_name(self, theme_name: str, *, persist: bool = True) -> None:
         if theme_name in THEMES and theme_name != self._theme_name:
             self._theme_name = theme_name
             self._theme = THEMES[theme_name]
+            if persist:
+                self._settings.theme = theme_name
             self._apply_theme()
+            self._sync_tray_menu()
+            if persist:
+                self._schedule_save_settings()
 
     def toggle_theme(self) -> None:
         self.set_theme_name("dark" if self._theme_name == "light" else "light")
 
     def _on_system_theme_changed(self, scheme: Qt.ColorScheme) -> None:
+        if self._settings.theme in ("light", "dark"):
+            return
         if scheme == Qt.ColorScheme.Dark:
-            self.set_theme_name("dark")
+            self.set_theme_name("dark", persist=False)
         elif scheme == Qt.ColorScheme.Light:
-            self.set_theme_name("light")
+            self.set_theme_name("light", persist=False)
 
     def _reposition_fade(self) -> None:
         vp = self._scroll.viewport()
@@ -3211,6 +4429,10 @@ class TelePWindow(QMainWindow):
 
     def _on_splash_finished(self) -> None:
         self._splash = None
+        if self._deferred_view_mode in ("pinned", "float"):
+            target = self._deferred_view_mode
+            self._deferred_view_mode = "normal"
+            self.set_view_mode(target)
 
     def _dismiss_splash_immediately(self) -> None:
         if self._splash is not None:
@@ -3218,12 +4440,38 @@ class TelePWindow(QMainWindow):
             self._splash = None
             splash.stop_and_unmount()
 
+    def _any_combo_open(self) -> bool:
+        return any(
+            c.view().isVisible()
+            for c in (
+                self._source_combo,
+                self._model_combo,
+                self._lang_combo,
+                self._tone_combo,
+                self._mode_combo,
+            )
+        )
+
     def showEvent(self, event) -> None:  # type: ignore[override]
         super().showEvent(event)
         if self._splash is not None:
             self._splash.setGeometry(self._root_panel.rect())
             self._splash.raise_()
             self._splash.start_animation()
+
+    def moveEvent(self, event) -> None:  # type: ignore[override]
+        super().moveEvent(event)
+        if self._is_floating and self.isVisible() and not self._in_view_mode_switch:
+            self._settings.float_x = int(self.x())
+            self._settings.float_y = int(self.y())
+            self._schedule_save_settings()
+
+    def resizeEvent(self, event) -> None:  # type: ignore[override]
+        super().resizeEvent(event)
+        if self._is_floating:
+            self._adapt_float_header_width()
+            if self._float_locked:
+                self._sync_unlock_pill_position()
 
     def eventFilter(self, watched, event) -> bool:  # type: ignore[override]
         if watched is self._root_panel and event.type() == QEvent.Type.Resize:
@@ -3236,21 +4484,66 @@ class TelePWindow(QMainWindow):
             self._reposition_fade()
             return False
 
-        # Guard Space / Pause key while splash screen is open so it never starts/pauses behind it.
+        # Click on newest card's point body while paused advances pacing highlight
+        if (
+            event.type() == QEvent.Type.MouseButtonRelease
+            and event.button() == Qt.MouseButton.LeftButton
+            and self._cards
+            and self._reading_highlight
+            and self._state == "paused"
+            and watched is self._cards[-1]._point_label
+            and not self._cards[-1]._point_label.hasSelectedText()
+        ):
+            self._cards[-1].advance_highlight()
+            return False
+
+        # Guard keyboard shortcuts while splash screen is open or text field has focus.
         if self._splash is not None:
             return super().eventFilter(watched, event)
 
-        # Single-path handler for Space & physical Pause key
+        # Single-path handler for Space / Pause & 1/2/3 live cue refinement
         if event.type() == QEvent.Type.KeyPress and self.isActiveWindow():
+            if (
+                event.key() in (Qt.Key.Key_F1, Qt.Key.Key_F2, Qt.Key.Key_F3, Qt.Key.Key_F4)
+                and event.modifiers() == Qt.KeyboardModifier.NoModifier
+                and self._bridge_enabled
+                and self._state in ("connecting", "listening", "paused")
+                and not self._any_combo_open()
+            ):
+                if not event.isAutoRepeat():
+                    f_keys = (Qt.Key.Key_F1, Qt.Key.Key_F2, Qt.Key.Key_F3, Qt.Key.Key_F4)
+                    self.show_bridge_phrase(f_keys.index(event.key()))
+                return True
+            if self._topic_input.hasFocus() or self._custom_prompt_input.hasFocus():
+                if event.key() == Qt.Key.Key_Escape:
+                    self._topic_input.clearFocus()
+                    self._custom_prompt_input.clearFocus()
+                    return True
+                return False
             key = event.key()
+            if key == Qt.Key.Key_Escape and self._bridge_card.isVisible():
+                self._hide_bridge_card()
+                return True
             if key in (Qt.Key.Key_Pause, Qt.Key.Key_Space):
-                if (
-                    self._source_combo.view().isVisible()
-                    or self._model_combo.view().isVisible()
-                ):
+                if self._any_combo_open():
                     return False
                 if not event.isAutoRepeat():
                     self.toggle_pause_and_cue()
+                return True
+            if (
+                not event.isAutoRepeat()
+                and event.modifiers() == Qt.KeyboardModifier.NoModifier
+                and not self._any_combo_open()
+                and key in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3)
+                and self._state in ("listening", "paused")
+                and self._cards
+            ):
+                mode_map = {
+                    Qt.Key.Key_1: "shorter",
+                    Qt.Key.Key_2: "warmer",
+                    Qt.Key.Key_3: "fresh",
+                }
+                self._on_refine_requested(mode_map[key])
                 return True
         return super().eventFilter(watched, event)
 
@@ -3277,6 +4570,7 @@ class TelePWindow(QMainWindow):
         self._pinned_status_lbl.setToolTip(self._status_tooltip)
         self._float_status_lbl.setToolTip(self._status_tooltip)
         self._sync_float_action_btn()
+        self._sync_tray_menu()
 
     def _sync_float_action_btn(self) -> None:
         t = self._theme
@@ -3325,15 +4619,641 @@ class TelePWindow(QMainWindow):
     def _sync_ui_state(self) -> None:
         self._sync_status_visuals()
         active_session = self._state in ("connecting", "listening", "paused")
+        can_refine = self._state in ("listening", "paused")
         self._stop_session_wrap.setVisible(active_session)
         self._action_dock.set_mode(self._state)
         self._update_clear_btn_style()
         self._stage_stack.setCurrentIndex(1 if self._cards else 0)
+        for card in self._cards:
+            card.set_can_refine(can_refine)
+        if self._state == "listening":
+            if not self._call_timer.isActive() and self._call_remaining_sec > 0:
+                self._call_timer.start()
+            self._pacing_timer.stop()
+        elif self._state == "paused":
+            self._call_timer.stop()
+            if self._reading_highlight and self._cards:
+                if not self._pacing_timer.isActive():
+                    self._pacing_timer.start()
+            else:
+                self._pacing_timer.stop()
+        else:
+            self._call_timer.stop()
+            self._pacing_timer.stop()
+        self._sync_timer_display()
+        self._sync_slot_display()
+        self._sync_retry_display()
+        if self._state != "listening":
+            self._turn_detector.reset()
+            self._radar_chip.set_active(False)
+        self._sync_assist_visibility()
         if self._cards:
             self._reposition_fade()
 
+    def _apply_settings_to_controls(self) -> None:
+        self._font_val_lbl.setText(str(self._base_pt))
+        self._topic_input.blockSignals(True)
+        self._topic_input.setText(self._topic)
+        self._topic_input.blockSignals(False)
+
+        mode_idx = self._mode_combo.findData(self._call_mode)
+        if mode_idx >= 0:
+            self._mode_combo.blockSignals(True)
+            self._mode_combo.setCurrentIndex(mode_idx)
+            self._mode_combo.blockSignals(False)
+        self._sync_mode_tooltip()
+        self._custom_prompt_input.blockSignals(True)
+        self._custom_prompt_input.setText(self._custom_prompt)
+        self._custom_prompt_input.setToolTip(self._custom_prompt or "Optional tone & section rules for Custom mode")
+        self._custom_prompt_input.blockSignals(False)
+        self._custom_prompt_wrap.setVisible(self._call_mode == "custom")
+
+        lang_idx = self._lang_combo.findData(self._language)
+        if lang_idx >= 0:
+            self._lang_combo.blockSignals(True)
+            self._lang_combo.setCurrentIndex(lang_idx)
+            self._lang_combo.blockSignals(False)
+
+        tone_idx = self._tone_combo.findData(self._tone)
+        if tone_idx >= 0:
+            self._tone_combo.blockSignals(True)
+            self._tone_combo.setCurrentIndex(tone_idx)
+            self._tone_combo.blockSignals(False)
+
+        self._sync_pronoun_buttons()
+        self._pronoun_wrap.setVisible(self._language in ("bangla", "hindi"))
+        self._sync_tone_availability()
+
+        if self._settings.model:
+            m_idx = self._model_combo.findData(self._settings.model)
+            if m_idx >= 0:
+                self._model_combo.blockSignals(True)
+                self._model_combo.setCurrentIndex(m_idx)
+                self._model_combo.blockSignals(False)
+                self._active_slot_model = self._settings.model
+
+        self._float_opacity_slider.blockSignals(True)
+        self._float_opacity_slider.setValue(self._float_opacity)
+        self._float_opacity_slider.blockSignals(False)
+        self._float_opacity_slider.setToolTip(f"Float opacity: {self._float_opacity}%")
+        self._sync_timer_display()
+        self._sync_slot_display()
+
+    def _sync_tone_availability(self) -> None:
+        """Banglish preset only makes sense for Bangla; fall back smoothly for English/Hindi."""
+        is_bn = self._language == "bangla"
+        banglish_idx = self._tone_combo.findData("banglish")
+        if banglish_idx >= 0:
+            item = self._tone_combo.model().item(banglish_idx)  # type: ignore[union-attr]
+            if item is not None:
+                item.setEnabled(is_bn)
+        if not is_bn and self._tone == "banglish":
+            self._tone = "natural"
+            self._sync_bridge_tooltips()
+            nat_idx = self._tone_combo.findData("natural")
+            if nat_idx >= 0:
+                self._tone_combo.blockSignals(True)
+                self._tone_combo.setCurrentIndex(nat_idx)
+                self._tone_combo.blockSignals(False)
+
+    def _collect_settings(self) -> app_settings.AppSettings:
+        return app_settings.AppSettings(
+            theme=(self._theme_name if self._settings.theme in ("light", "dark") else ""),
+            base_pt=self._base_pt,
+            view_mode=self._view_mode,
+            output_source=str(self._source_combo.currentData() or self._settings.output_source),
+            model=str(self._model_combo.currentData() or self._settings.model),
+            float_opacity=self._float_opacity,
+            float_x=self._settings.float_x,
+            float_y=self._settings.float_y,
+            language=self._language,
+            tone=self._tone,
+            pronoun=self._pronoun,
+            call_mode=self._call_mode,
+            custom_prompt=app_settings.sanitize_custom_prompt(self._custom_prompt),
+            topic=app_settings.sanitize_topic(self._topic),
+            call_minutes=self._call_minutes,
+            reading_highlight=self._reading_highlight,
+            turn_radar=self._turn_radar,
+            bridge_bar=self._bridge_enabled,
+        )
+
+    def _schedule_save_settings(self) -> None:
+        if not self._persist_enabled:
+            return
+        self._save_timer.start()
+
+    def _flush_settings(self) -> None:
+        if not self._persist_enabled:
+            return
+        self._save_timer.stop()
+        app_settings.save_settings(self._collect_settings())
+
+    def _cycle_call_duration(self) -> None:
+        presets = (5, 7, 10, 15, 30)
+        try:
+            idx = presets.index(self._call_minutes)
+            self._call_minutes = presets[(idx + 1) % len(presets)]
+        except ValueError:
+            self._call_minutes = 7
+        self._call_remaining_sec = self._call_minutes * 60
+        self._sync_timer_display()
+        self._schedule_save_settings()
+
+    def _on_call_timer_tick(self) -> None:
+        if self._state != "listening":
+            self._call_timer.stop()
+            return
+        if self._call_remaining_sec > 0:
+            self._call_remaining_sec -= 1
+        self._sync_timer_display()
+        if self._call_remaining_sec == 0:
+            self._call_timer.stop()
+
+    def _sync_timer_display(self) -> None:
+        secs = max(0, int(self._call_remaining_sec))
+        text = f"{secs // 60:02d}:{secs % 60:02d}"
+        urgent = self._state in ("listening", "paused") and secs <= 60
+        color = self._theme["rec"] if urgent else self._theme["text2"]
+        border = self._theme["rec"] if urgent else self._theme["line"]
+        css = (
+            f"QPushButton#TimerBtn {{ background: transparent; color: {color}; "
+            f"border: 1px solid {border}; border-radius: 6px; padding: 0px 6px; "
+            f"font-family: '{self._fonts['ui']}', sans-serif; font-size: 11px; font-weight: 500; }} "
+            f"QPushButton#TimerBtn:hover {{ background-color: {self._theme['field']}; color: {self._theme['text']}; }}"
+        )
+        for btn in (self._sidebar_timer_btn, self._float_timer_btn):
+            btn.setText(text)
+            btn.setStyleSheet(css)
+
+    def _sync_slot_display(self) -> None:
+        badge = _short_model_badge(self._active_slot_model, self._active_slot_key)
+        self._sidebar_slot_lbl.setText(badge)
+        self._float_slot_lbl.setText(badge)
+        full_tip = f"Active slot: {self._active_slot_key or 'Key 1'} · {self._active_slot_model}"
+        self._sidebar_slot_lbl.setToolTip(full_tip)
+        self._float_slot_lbl.setToolTip(full_tip)
+
+    def _sync_retry_display(self) -> None:
+        has_notice = bool(self._retry_notice_text)
+        self._retry_banner_lbl.setText(self._retry_notice_text)
+        self._retry_wrap.setVisible(has_notice and not self._is_floating)
+        self._float_retry_lbl.setText(self._retry_notice_text)
+        self._float_retry_lbl.setVisible(has_notice and self._is_floating)
+
+    def _on_slot_changed(self, active_model: str, key_label: str) -> None:
+        self._active_slot_model = active_model or self._active_slot_model
+        self._active_slot_key = key_label or self._active_slot_key
+        self._sync_slot_display()
+
+    def _on_retry_notice(self, text: str) -> None:
+        self._retry_notice_text = (text or "").strip()[:48]
+        self._sync_retry_display()
+
+    def _on_refine_requested(self, mode: str) -> None:
+        if mode not in ("shorter", "warmer", "fresh"):
+            return
+        if self._worker is None or not self._worker.isRunning():
+            return
+        if self._state not in ("listening", "paused"):
+            return
+        self._worker.request_refinement(mode)
+
+    def _bridge_items(self) -> list[tuple[str, str, str]]:
+        return copilot.bridge_phrases(self._language, self._tone, self._pronoun)
+
+    def _sync_bridge_tooltips(self) -> None:
+        if not hasattr(self, "_bridge_btns"):
+            return
+        items = self._bridge_items()
+        for btn, (_kind, _label, text) in zip(self._bridge_btns, items):
+            btn.setToolTip(text)
+        if 0 <= self._bridge_active_idx < len(items) and self._bridge_card.isVisible():
+            _kind, label, text = items[self._bridge_active_idx]
+            self._bridge_card.set_phrase(label, f"F{self._bridge_active_idx + 1}", text)
+
+    def show_bridge_phrase(self, index: int) -> bool:
+        """Display an instant offline bridge phrase (F1–F4); never calls the API or writes to disk."""
+        items = self._bridge_items()
+        if not self._bridge_enabled or not (0 <= index < len(items)):
+            return False
+        if self._state not in ("connecting", "listening", "paused"):
+            return False
+        _kind, label, text = items[index]
+        self._bridge_active_idx = index
+        self._bridge_card.set_phrase(label, f"F{index + 1}", text)
+        self._bridge_card.show()
+        self._bridge_hide_timer.start()
+        return True
+
+    def _hide_bridge_card(self) -> None:
+        self._bridge_hide_timer.stop()
+        self._bridge_active_idx = -1
+        self._bridge_card.hide()
+
+    def _toggle_turn_radar(self) -> None:
+        self._turn_radar = not self._turn_radar
+        self._radar_pill.set_state(
+            self._turn_radar, self._theme["text3"], self._theme["ink"], self._theme["on_ink"]
+        )
+        if not self._turn_radar:
+            self._turn_detector.reset()
+            self._radar_chip.set_active(False)
+        self._sync_assist_visibility()
+        self._schedule_save_settings()
+
+    def _toggle_bridge_bar(self) -> None:
+        self._bridge_enabled = not self._bridge_enabled
+        self._bridge_pill.set_state(
+            self._bridge_enabled, self._theme["text3"], self._theme["ink"], self._theme["on_ink"]
+        )
+        if not self._bridge_enabled:
+            self._hide_bridge_card()
+        self._sync_assist_visibility()
+        self._schedule_save_settings()
+
+    def _sync_assist_visibility(self) -> None:
+        active = self._state in ("connecting", "listening", "paused")
+        self._bridge_pills_wrap.setVisible(self._bridge_enabled and active)
+        show_row = active and (self._bridge_enabled or self._turn_radar)
+        self._assist_row_w.setVisible(show_row)
+        if not (self._bridge_enabled and active):
+            self._hide_bridge_card()
+        self._assist_wrap.setVisible(show_row)
+
+    def _apply_assist_metrics(self) -> None:
+        is_float = self._view_mode == "float"
+        compact = self._view_mode == "pinned" or (is_float and self.width() < 760)
+        if is_float:
+            self._assist_outer_layout.setContentsMargins(14, 2, 14, 8)
+            self._assist_col.setMaximumWidth(1040)
+        elif self._view_mode == "pinned":
+            self._assist_outer_layout.setContentsMargins(16, 6, 16, 0)
+            self._assist_col.setMaximumWidth(880)
+        else:
+            self._assist_outer_layout.setContentsMargins(32, 8, 32, 0)
+            self._assist_col.setMaximumWidth(880)
+        self._radar_chip.set_compact(compact)
+        for idx, (btn, (_kind, label, text)) in enumerate(zip(self._bridge_btns, self._bridge_items())):
+            btn.setText(label if compact else f"F{idx + 1}  {label}")
+            btn.setToolTip(text)
+            btn.setFixedHeight(22 if (compact or is_float) else 26)
+        base_px = round(self._base_pt * (4.0 / 3.0))
+        scale = 0.92 if is_float else (1.0 if self._view_mode == "pinned" else 1.1)
+        self._bridge_card.set_metrics(max(14, round(base_px * scale)), is_float, self._float_opacity)
+
+    def _toggle_reading_highlight(self) -> None:
+        self._reading_highlight = not self._reading_highlight
+        self._guide_pill.set_state(
+            self._reading_highlight,
+            self._theme["text3"],
+            self._theme["ink"],
+            self._theme["on_ink"],
+        )
+        if not self._reading_highlight:
+            self._pacing_timer.stop()
+            for card in self._cards:
+                card.set_highlight_index(-1)
+        elif self._state == "paused" and self._cards:
+            self._cards[-1].set_highlight_index(0)
+            self._pacing_timer.start()
+        self._schedule_save_settings()
+
+    def _on_pacing_tick(self) -> None:
+        if not self._reading_highlight or self._state != "paused" or not self._cards:
+            self._pacing_timer.stop()
+            return
+        self._cards[-1].advance_highlight()
+
+    def _sync_mode_tooltip(self) -> None:
+        tip = next((desc for key, _lbl, desc in copilot.CALL_MODES if key == self._call_mode), "")
+        self._mode_combo.setToolTip(tip)
+
+    def _on_call_mode_changed(self, _index: int) -> None:
+        mode = str(self._mode_combo.currentData() or "babel")
+        if mode == self._call_mode:
+            return
+        self._call_mode = mode
+        self._sync_mode_tooltip()
+        self._custom_prompt_wrap.setVisible(mode == "custom")
+
+        # Apply smart defaults for built-in bundles; Custom leaves user settings untouched.
+        defaults = copilot.CALL_MODE_DEFAULTS.get(mode, {})
+        if "tone" in defaults:
+            new_tone = str(defaults["tone"])
+            if not (self._language != "bangla" and new_tone == "banglish"):
+                self._tone = new_tone
+                t_idx = self._tone_combo.findData(self._tone)
+                if t_idx >= 0:
+                    self._tone_combo.blockSignals(True)
+                    self._tone_combo.setCurrentIndex(t_idx)
+                    self._tone_combo.blockSignals(False)
+        if "pronoun" in defaults:
+            self._pronoun = str(defaults["pronoun"])
+        if "call_minutes" in defaults:
+            self._call_minutes = int(defaults["call_minutes"])  # type: ignore[arg-type]
+            if self._state in ("idle", "error"):
+                self._call_remaining_sec = self._call_minutes * 60
+            self._sync_timer_display()
+
+        self._sync_pronoun_buttons()
+        self._sync_bridge_tooltips()
+        for card in self._cards:
+            card.set_call_mode(mode)
+        self._schedule_save_settings()
+        if self._worker is not None and self._worker.isRunning():
+            self._restart_after_stop = True
+            self.stop_listening()
+
+    def _on_custom_prompt_changed(self, text: str) -> None:
+        self._custom_prompt = app_settings.sanitize_custom_prompt(text)
+        self._custom_prompt_input.setToolTip(
+            self._custom_prompt or "Optional tone & section rules for Custom mode"
+        )
+        self._schedule_save_settings()
+
+    def _on_custom_prompt_submitted(self) -> None:
+        self._custom_prompt_input.clearFocus()
+        self._flush_settings()
+        if self._call_mode == "custom" and self._worker is not None and self._worker.isRunning():
+            self._restart_after_stop = True
+            self.stop_listening()
+
+    def _on_topic_changed(self, text: str) -> None:
+        self._topic = app_settings.sanitize_topic(text)
+        self._schedule_save_settings()
+
+    def _on_language_changed(self, _index: int) -> None:
+        lang = str(self._lang_combo.currentData() or "bangla")
+        if lang == self._language:
+            return
+        self._language = lang
+        self._pronoun_wrap.setVisible(lang in ("bangla", "hindi"))
+        self._sync_pronoun_buttons()
+        self._sync_tone_availability()
+        for card in self._cards:
+            card.set_language(lang)
+        self._schedule_save_settings()
+        if self._worker is not None and self._worker.isRunning():
+            self._restart_after_stop = True
+            self.stop_listening()
+
+    def _on_tone_changed(self, _index: int) -> None:
+        tone = str(self._tone_combo.currentData() or "natural")
+        if tone == self._tone:
+            return
+        self._tone = tone
+        self._sync_bridge_tooltips()
+        self._schedule_save_settings()
+        if self._worker is not None and self._worker.isRunning():
+            self._restart_after_stop = True
+            self.stop_listening()
+
+    def _set_pronoun(self, pronoun: str) -> None:
+        if pronoun not in ("apni", "tumi"):
+            return
+        changed = pronoun != self._pronoun
+        self._pronoun = pronoun
+        self._sync_pronoun_buttons()
+        if not changed:
+            return
+        self._schedule_save_settings()
+        if self._worker is not None and self._worker.isRunning():
+            self._restart_after_stop = True
+            self.stop_listening()
+
+    def _sync_pronoun_buttons(self) -> None:
+        t = self._theme
+        bn_med = self._fonts["bn_medium"]
+        bn_reg = self._fonts["bn_regular"]
+        if self._language == "hindi":
+            self._apni_btn.setText("आप")
+            self._tumi_btn.setText("तुम")
+        else:
+            self._apni_btn.setText("আপনি")
+            self._tumi_btn.setText("তুমি")
+        for btn, active in (
+            (self._apni_btn, self._pronoun == "apni"),
+            (self._tumi_btn, self._pronoun == "tumi"),
+        ):
+            btn.setChecked(active)
+            bg = t["ink"] if active else "transparent"
+            fg = t["on_ink"] if active else t["text2"]
+            bd = t["ink"] if active else t["line"]
+            hov = t["ink"] if active else t["field"]
+            btn.setStyleSheet(
+                f"QPushButton {{ background-color: {bg}; color: {fg}; border: 1px solid {bd}; "
+                f"border-radius: 6px; padding: 0px 9px; "
+                f"font-family: '{bn_med}', '{bn_reg}', 'Noto Sans Bengali', sans-serif; font-size: 12px; }} "
+                f"QPushButton:hover {{ background-color: {hov}; }}"
+            )
+        self._sync_bridge_tooltips()
+
+    def set_float_opacity(self, value: int) -> None:
+        clamped = max(40, min(100, int(value)))
+        self._float_opacity = clamped
+        self._float_opacity_slider.blockSignals(True)
+        self._float_opacity_slider.setValue(clamped)
+        self._float_opacity_slider.blockSignals(False)
+        self._float_opacity_slider.setToolTip(f"Float opacity: {clamped}%")
+        is_dark = self._theme_name == "dark"
+        self._root_panel.set_appearance(self._is_floating, is_dark, self._theme["bg"], clamped)
+        self._float_header.set_dark(is_dark, clamped)
+        for card in self._cards:
+            card.set_float_opacity(clamped)
+        self._apply_assist_metrics()
+        self._schedule_save_settings()
+
+    def set_float_locked(self, locked: bool) -> None:
+        target = bool(locked) and self._is_floating
+        if target == self._float_locked:
+            return
+        self._float_locked = target
+        was_visible = self.isVisible()
+        self.setWindowFlag(Qt.WindowType.WindowTransparentForInput, target)
+        if was_visible:
+            self.show()
+
+        pill_offset: tuple[int, int, int, int] | None = None
+        if target and was_visible:
+            pill = self._ensure_unlock_pill()
+            pill.set_appearance(self._theme_name == "dark", self._theme["rec"])
+            rel = self._float_lock_btn.mapTo(self, QPoint(-1, -1))
+            pill_offset = (rel.x(), rel.y(), pill.width(), pill.height())
+            if not _kwin_available():
+                gpos = self._float_lock_btn.mapToGlobal(QPoint(-1, -1))
+                pill.move(gpos)
+            pill.show()
+            pill.raise_()
+        elif self._unlock_pill is not None:
+            self._unlock_pill.hide()
+
+        if _kwin_available() and self._is_floating:
+            self._kwin_timer.stop()
+            self._kwin_retry_timer.stop()
+            # Re-anchor Float bar at top-center after Qt recreates the Wayland surface on flag toggle.
+            self._pending_kwin_args = (True, True, self.width(), self.height(), pill_offset)
+            self._kwin_timer.start(80)
+            self._kwin_retry_timer.start(260)
+        self._apply_theme()
+        self._sync_tray_menu()
+
+    def _ensure_unlock_pill(self) -> FloatUnlockPill:
+        if self._unlock_pill is None:
+            pill = FloatUnlockPill()
+            pill.unlocked.connect(lambda: self.set_float_locked(False))
+            self._unlock_pill = pill
+        return self._unlock_pill
+
+    def _sync_unlock_pill_position(self) -> None:
+        if not self._float_locked or self._unlock_pill is None or not self._unlock_pill.isVisible():
+            return
+        self._unlock_pill.set_appearance(self._theme_name == "dark", self._theme["rec"])
+        if _kwin_available():
+            rel = self._float_lock_btn.mapTo(self, QPoint(-1, -1))
+            self._pending_kwin_args = (
+                True,
+                False,
+                None,
+                None,
+                (rel.x(), rel.y(), self._unlock_pill.width(), self._unlock_pill.height()),
+            )
+            self._kwin_timer.start(40)
+        else:
+            self._unlock_pill.move(self._float_lock_btn.mapToGlobal(QPoint(-1, -1)))
+
+    def run_preflight_check(self) -> None:
+        if self._preflight_worker is not None and self._preflight_worker.isRunning():
+            return
+        api_keys = copilot.load_api_keys()
+        monitor_source = str(self._source_combo.currentData() or "")
+        selected_model = str(self._model_combo.currentData() or copilot.MODEL)
+        self._preflight_btn.setEnabled(False)
+        self._preflight_btn.setText("…")
+        self._preflight_status_lbl.setStyleSheet(
+            f"background: transparent; color: {self._theme['text3']}; "
+            f"font-family: '{self._fonts['ui']}', sans-serif; font-size: 11px;"
+        )
+        self._preflight_status_lbl.setText("Testing API & audio…")
+        self._preflight_status_lbl.show()
+        worker = PreflightWorker(api_keys, monitor_source, selected_model, parent=self)
+        worker.finished_check.connect(self._on_preflight_done)
+        self._preflight_worker = worker
+        worker.start()
+
+    def _on_preflight_done(self, result: object) -> None:
+        self._preflight_worker = None
+        self._preflight_btn.setEnabled(True)
+        self._preflight_btn.setText("Test")
+        res = result  # copilot.PreflightResult
+        ok = bool(getattr(res, "ok", False))
+        latency = int(getattr(res, "latency_ms", 0))
+        audio_detail = str(getattr(res, "audio_detail", ""))
+        api_detail = str(getattr(res, "api_detail", ""))
+        if ok:
+            color = self._theme["ok"]
+            msg = f"API {latency} ms · {audio_detail}"
+        else:
+            color = self._theme["err"]
+            msg = f"API: {api_detail}"
+        self._preflight_status_lbl.setStyleSheet(
+            f"background: transparent; color: {color}; "
+            f"font-family: '{self._fonts['ui']}', sans-serif; font-size: 11px;"
+        )
+        self._preflight_status_lbl.setText(msg)
+        self._preflight_status_lbl.show()
+
+    def _adapt_float_header_width(self) -> None:
+        w = self.width()
+        self._float_opacity_slider.setVisible(w >= 680)
+        self._float_slot_lbl.setVisible(w >= 760)
+        self._float_retry_lbl.setMaximumWidth(140 if w < 720 else 240)
+        self._apply_assist_metrics()
+
+    def _init_tray(self) -> None:
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        tray = QSystemTrayIcon(self)
+        if os.path.isfile(ICON_PATH):
+            tray.setIcon(QIcon(ICON_PATH))
+        tray.setToolTip("Tele-P — Live call teleprompter")
+        menu = QMenu(self)
+        self._tray_act_show = QAction("Hide Tele-P", menu)
+        self._tray_act_show.triggered.connect(self._toggle_window_visibility)
+        menu.addAction(self._tray_act_show)
+
+        self._tray_act_pause = QAction("Start", menu)
+        self._tray_act_pause.triggered.connect(self._on_main_action_clicked)
+        menu.addAction(self._tray_act_pause)
+
+        menu.addSeparator()
+        self._tray_act_float = QAction("Float bar", menu)
+        self._tray_act_float.triggered.connect(lambda: self.set_floating(not self._is_floating))
+        menu.addAction(self._tray_act_float)
+
+        self._tray_act_unlock = QAction("Unlock Float bar", menu)
+        self._tray_act_unlock.triggered.connect(lambda: self.set_float_locked(False))
+        menu.addAction(self._tray_act_unlock)
+
+        self._tray_act_theme = QAction("Dark theme", menu)
+        self._tray_act_theme.triggered.connect(self.toggle_theme)
+        menu.addAction(self._tray_act_theme)
+
+        menu.addSeparator()
+        act_quit = QAction("Quit", menu)
+        act_quit.triggered.connect(lambda: QApplication.instance().quit())  # type: ignore[union-attr]
+        menu.addAction(act_quit)
+
+        tray.setContextMenu(menu)
+        tray.activated.connect(
+            lambda reason: self._toggle_window_visibility()
+            if reason == QSystemTrayIcon.ActivationReason.Trigger
+            else None
+        )
+        self._tray = tray
+        self._sync_tray_menu()
+        tray.show()
+
+    def _sync_tray_menu(self) -> None:
+        if self._tray is None:
+            return
+        self._tray_act_show.setText("Hide Tele-P" if self.isVisible() else "Show Tele-P")
+        if self._state == "listening":
+            self._tray_act_pause.setText("Pause")
+            self._tray_act_pause.setEnabled(True)
+        elif self._state == "paused":
+            self._tray_act_pause.setText("Continue")
+            self._tray_act_pause.setEnabled(True)
+        elif self._state == "connecting":
+            self._tray_act_pause.setText("Connecting…")
+            self._tray_act_pause.setEnabled(False)
+        else:
+            self._tray_act_pause.setText("Start")
+            self._tray_act_pause.setEnabled(True)
+        self._tray_act_float.setText("Exit Float bar" if self._is_floating else "Float bar")
+        self._tray_act_unlock.setVisible(self._float_locked)
+        self._tray_act_theme.setText("Light theme" if self._theme_name == "dark" else "Dark theme")
+
+    def _toggle_window_visibility(self) -> None:
+        if self.isVisible() and not self.isMinimized():
+            if self._unlock_pill is not None:
+                self._unlock_pill.hide()
+            self.hide()
+        else:
+            self.showNormal()
+            self.raise_()
+            self.activateWindow()
+            if self._float_locked and self._is_floating:
+                pill = self._ensure_unlock_pill()
+                pill.show()
+                pill.raise_()
+                self._sync_unlock_pill_position()
+        self._sync_tray_menu()
+
     def _refresh_monitors(self, select_default: bool = False) -> None:
-        prev_source = self._source_combo.currentData()
+        prev_source = self._source_combo.currentData() or (
+            None if select_default else self._settings.output_source
+        )
         self._source_combo.blockSignals(True)
         self._source_combo.clear()
         try:
@@ -3357,16 +5277,21 @@ class TelePWindow(QMainWindow):
         self._source_combo.blockSignals(False)
 
     def _on_source_changed(self, _index: int) -> None:
+        self._schedule_save_settings()
         if self._worker is not None and self._worker.isRunning():
             self._restart_after_stop = True
             self.stop_listening()
 
     def _on_model_selected(self, _index: int) -> None:
+        self._active_slot_model = str(self._model_combo.currentData() or copilot.MODEL)
+        self._sync_slot_display()
+        self._schedule_save_settings()
         if self._worker is not None and self._worker.isRunning():
             self._restart_after_stop = True
             self.stop_listening()
 
     def _on_model_changed(self, active_model: str) -> None:
+        self._active_slot_model = active_model
         idx = self._model_combo.findData(active_model)
         if idx < 0:
             self._model_combo.blockSignals(True)
@@ -3377,9 +5302,10 @@ class TelePWindow(QMainWindow):
             self._model_combo.blockSignals(True)
             self._model_combo.setCurrentIndex(idx)
             self._model_combo.blockSignals(False)
+        self._sync_slot_display()
 
-    def _float_target_rect(self) -> tuple[int, int, int, int]:
-        """Compute balanced top-center teleprompter bar rect for the active display."""
+    def _float_target_rect(self) -> tuple[int, int, int, int, bool]:
+        """Compute balanced top-center rect, reusing saved coords if still visible on a screen."""
         screen = self.screen() or QApplication.primaryScreen()
         if screen is not None:
             avail = screen.availableGeometry()
@@ -3389,20 +5315,31 @@ class TelePWindow(QMainWindow):
             avail = QRect(0, 0, 1920, 1080)
         w = min(1040, max(620, int(avail.width() * 0.54)))
         h = min(400, max(290, int(avail.height() * 0.36)))
+        used_saved = False
+        sx, sy = self._settings.float_x, self._settings.float_y
+        if sx is not None and sy is not None:
+            for scr in QApplication.screens():
+                ag = scr.availableGeometry()
+                if ag.left() - 20 <= sx <= ag.right() - 120 and ag.top() - 20 <= sy <= ag.bottom() - 80:
+                    return sx, sy, w, h, True
         x = avail.x() + (avail.width() - w) // 2
         y = avail.y() + 12
-        return x, y, w, h
+        return x, y, w, h, used_saved
 
     def _apply_pending_kwin_state(self) -> None:
         if self._pending_kwin_args is None:
             return
-        keep_above, top_center, fw, fh = self._pending_kwin_args
+        keep_above, top_center, fw, fh, pill_offset = self._pending_kwin_args
+        if self._float_locked and self._unlock_pill is not None and self._unlock_pill.isVisible():
+            rel = self._float_lock_btn.mapTo(self, QPoint(-1, -1))
+            pill_offset = (rel.x(), rel.y(), self._unlock_pill.width(), self._unlock_pill.height())
         _apply_kwin_window_state(
             keep_above,
             top_center=top_center,
             width=fw,
             height=fh,
             top_margin=12,
+            unlock_pill_offset=pill_offset,
         )
 
     def set_view_mode(self, mode: str) -> None:
@@ -3414,101 +5351,118 @@ class TelePWindow(QMainWindow):
         if prev_mode == "normal":
             self._saved_normal_geometry = self.geometry()
 
-        self._view_mode = mode
-        self._is_pinned = mode == "pinned"
-        self._is_floating = mode == "float"
-        keep_above = mode in ("pinned", "float")
+        self._in_view_mode_switch = True
+        try:
+            self._view_mode = mode
+            self._is_pinned = mode == "pinned"
+            self._is_floating = mode == "float"
+            keep_above = mode in ("pinned", "float")
+            used_saved_float = False
+            fw, fh = 0, 0
 
-        if mode == "float":
-            self._sidebar.hide()
-            self._pinned_header.hide()
-            self._float_header.show()
-            self._action_dock.hide()
-            self._feed_host_hbox.setContentsMargins(14, 8, 14, 8)
-            self._feed_layout.setSpacing(10)
-            self._error_outer_layout.setContentsMargins(14, 10, 14, 0)
-            self._idle_title.setText("Float bar ready — click Start to listen.")
-            self._idle_sub.setText("Press Space anytime to pause & get fresh Bangla cues.")
-            self.setMinimumSize(560, 220)
-            self._cue_column.setMaximumWidth(1040)
-            fx, fy, fw, fh = self._float_target_rect()
-            self.resize(fw, fh)
-            self.move(fx, fy)
-        elif mode == "pinned":
-            self._sidebar.hide()
-            self._float_header.hide()
-            self._pinned_header.show()
-            self._action_dock.show()
-            self._action_dock.set_pinned(True)
-            self._feed_host_hbox.setContentsMargins(16, 16, 16, 16)
-            self._feed_layout.setSpacing(12)
-            self._error_outer_layout.setContentsMargins(16, 12, 16, 0)
-            self._idle_title.setText("Press Start, then join your call.")
-            self._idle_sub.setText(
-                "Cues appear here while you listen. Space pauses and gets a fresh set."
-            )
-            self._cue_column.setMaximumWidth(880)
-            self.setMinimumSize(360, 480)
-            self.resize(420, 760)
-        else:
-            self._pinned_header.hide()
-            self._float_header.hide()
-            self._sidebar.show()
-            self._action_dock.show()
-            self._action_dock.set_pinned(False)
-            self._feed_host_hbox.setContentsMargins(32, 24, 32, 24)
-            self._feed_layout.setSpacing(16)
-            self._error_outer_layout.setContentsMargins(32, 20, 32, 0)
-            self._idle_title.setText("Press Start, then join your call.")
-            self._idle_sub.setText(
-                "Cues appear here while you listen. Space pauses and gets a fresh set."
-            )
-            self._cue_column.setMaximumWidth(880)
-            self.setMinimumSize(720, 560)
-            if self._saved_normal_geometry is not None:
-                self.setGeometry(self._saved_normal_geometry)
-            else:
-                self.resize(1180, 860)
+            if mode != "float" and self._float_locked:
+                self._float_locked = False
+                if self._unlock_pill is not None:
+                    self._unlock_pill.hide()
+                self.setWindowFlag(Qt.WindowType.WindowTransparentForInput, False)
 
-        self._pin_pill.set_state(
-            self._is_pinned, self._theme["text3"], self._theme["ink"], self._theme["on_ink"]
-        )
-        self._float_pill.set_state(
-            self._is_floating, self._theme["text3"], self._theme["ink"], self._theme["on_ink"]
-        )
-        for card in self._cards:
-            card.set_view_mode(mode)
-        self._apply_theme()
-
-        # Toggle frameless window hint when entering/leaving Float mode.
-        # Keep WA_TranslucentBackground enabled so the Wayland ARGB surface persists;
-        # RoundedPanelWidget fills solidly in normal/pinned modes.
-        want_frameless = mode == "float"
-        curr_frameless = bool(self.windowFlags() & Qt.WindowType.FramelessWindowHint)
-        was_visible = self.isVisible()
-        use_kwin = _kwin_available()
-
-        if want_frameless != curr_frameless:
-            self.setWindowFlag(Qt.WindowType.FramelessWindowHint, want_frameless)
-            if not use_kwin:
-                self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, keep_above)
-            if was_visible:
-                self.show()
-        elif not use_kwin:
-            self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, keep_above)
-            if was_visible:
-                self.show()
-
-        if use_kwin:
-            self._kwin_timer.stop()
-            self._kwin_retry_timer.stop()
             if mode == "float":
-                _, _, fw, fh = self._float_target_rect()
-                self._pending_kwin_args = (True, True, fw, fh)
+                self._sidebar.hide()
+                self._pinned_header.hide()
+                self._float_header.show()
+                self._action_dock.hide()
+                self._feed_host_hbox.setContentsMargins(14, 8, 14, 8)
+                self._feed_layout.setSpacing(10)
+                self._error_outer_layout.setContentsMargins(14, 10, 14, 0)
+                self._idle_title.setText("Float bar ready — click Start to listen.")
+                self._idle_sub.setText("Press Space anytime to pause & get fresh cues.")
+                self.setMinimumSize(560, 220)
+                self._cue_column.setMaximumWidth(1040)
+                fx, fy, fw, fh, used_saved_float = self._float_target_rect()
+                self.resize(fw, fh)
+                self.move(fx, fy)
+                self._adapt_float_header_width()
+            elif mode == "pinned":
+                self._sidebar.hide()
+                self._float_header.hide()
+                self._pinned_header.show()
+                self._action_dock.show()
+                self._action_dock.set_pinned(True)
+                self._feed_host_hbox.setContentsMargins(16, 16, 16, 16)
+                self._feed_layout.setSpacing(12)
+                self._error_outer_layout.setContentsMargins(16, 12, 16, 0)
+                self._idle_title.setText("Press Start, then join your call.")
+                self._idle_sub.setText(
+                    "Cues appear here while you listen. Space pauses and gets a fresh set."
+                )
+                self._cue_column.setMaximumWidth(880)
+                self.setMinimumSize(360, 480)
+                self.resize(420, 760)
             else:
-                self._pending_kwin_args = (keep_above, False, None, None)
-            self._kwin_timer.start(80)
-            self._kwin_retry_timer.start(260)
+                self._pinned_header.hide()
+                self._float_header.hide()
+                self._sidebar.show()
+                self._action_dock.show()
+                self._action_dock.set_pinned(False)
+                self._feed_host_hbox.setContentsMargins(32, 24, 32, 24)
+                self._feed_layout.setSpacing(16)
+                self._error_outer_layout.setContentsMargins(32, 20, 32, 0)
+                self._idle_title.setText("Press Start, then join your call.")
+                self._idle_sub.setText(
+                    "Cues appear here while you listen. Space pauses and gets a fresh set."
+                )
+                self._cue_column.setMaximumWidth(880)
+                self.setMinimumSize(720, 560)
+                if self._saved_normal_geometry is not None:
+                    self.setGeometry(self._saved_normal_geometry)
+                else:
+                    self.resize(1180, 860)
+
+            self._apply_assist_metrics()
+            self._pin_pill.set_state(
+                self._is_pinned, self._theme["text3"], self._theme["ink"], self._theme["on_ink"]
+            )
+            self._float_pill.set_state(
+                self._is_floating, self._theme["text3"], self._theme["ink"], self._theme["on_ink"]
+            )
+            for card in self._cards:
+                card.set_view_mode(mode)
+            self._apply_theme()
+            self._sync_retry_display()
+            self._sync_tray_menu()
+
+            # Toggle frameless window hint when entering/leaving Float mode.
+            # Keep WA_TranslucentBackground enabled so the Wayland ARGB surface persists;
+            # RoundedPanelWidget fills solidly in normal/pinned modes.
+            want_frameless = mode == "float"
+            curr_frameless = bool(self.windowFlags() & Qt.WindowType.FramelessWindowHint)
+            was_visible = self.isVisible()
+            use_kwin = _kwin_available()
+
+            if want_frameless != curr_frameless:
+                self.setWindowFlag(Qt.WindowType.FramelessWindowHint, want_frameless)
+                if not use_kwin:
+                    self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, keep_above)
+                if was_visible:
+                    self.show()
+            elif not use_kwin:
+                self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, keep_above)
+                if was_visible:
+                    self.show()
+
+            if use_kwin:
+                self._kwin_timer.stop()
+                self._kwin_retry_timer.stop()
+                if mode == "float":
+                    self._pending_kwin_args = (True, not used_saved_float, fw, fh, None)
+                else:
+                    self._pending_kwin_args = (keep_above, False, None, None, None)
+                self._kwin_timer.start(80)
+                self._kwin_retry_timer.start(260)
+
+            self._schedule_save_settings()
+        finally:
+            self._in_view_mode_switch = False
 
         QTimer.singleShot(0, self._refresh_card_geometries)
         QTimer.singleShot(0, self._reposition_fade)
@@ -3537,14 +5491,19 @@ class TelePWindow(QMainWindow):
         self._font_val_lbl.setText(str(self._base_pt))
         for card in self._cards:
             card.set_base_pt(self._base_pt)
+        self._apply_assist_metrics()
+        self._schedule_save_settings()
         QTimer.singleShot(0, self._scroll_to_bottom)
 
     def clear_cards(self) -> None:
         for card in self._cards:
+            card.hide()
             self._feed_layout.removeWidget(card)
+            card.setParent(None)
             card.deleteLater()
         self._cards.clear()
         self._active_card = None
+        self._hide_bridge_card()
         self._sync_ui_state()
 
     def _show_error(self, message: str) -> None:
@@ -3586,13 +5545,23 @@ class TelePWindow(QMainWindow):
 
         self._state = "connecting"
         self._status_tooltip = "Connecting…"
+        self._retry_notice_text = ""
+        self._call_remaining_sec = self._call_minutes * 60
+        selected_model = str(self._model_combo.currentData() or copilot.MODEL)
+        self._active_slot_model = selected_model
+        self._active_slot_key = api_keys[0][0]
         self._sync_ui_state()
 
-        selected_model = self._model_combo.currentData() or copilot.MODEL
         worker = CopilotWorker(
             api_keys=api_keys,
             monitor_source=monitor_source,
             model=selected_model,
+            language=self._language,
+            tone=self._tone,
+            pronoun=self._pronoun,
+            topic=app_settings.sanitize_topic(self._topic),
+            call_mode=self._call_mode,
+            custom_prompt=app_settings.sanitize_custom_prompt(self._custom_prompt),
             parent=self,
         )
         worker.status_changed.connect(self._on_status_changed)
@@ -3601,6 +5570,8 @@ class TelePWindow(QMainWindow):
         worker.audio_level.connect(self._on_audio_level)
         worker.pause_changed.connect(self._on_pause_changed)
         worker.model_changed.connect(self._on_model_changed)
+        worker.slot_changed.connect(self._on_slot_changed)
+        worker.retry_notice.connect(self._on_retry_notice)
         worker.error_occurred.connect(self._on_worker_error)
         worker.session_stopped.connect(self._on_worker_stopped)
         self._worker = worker
@@ -3623,6 +5594,8 @@ class TelePWindow(QMainWindow):
         self._status_tooltip = message
         if state in ("connecting", "listening", "paused", "error"):
             self._state = state
+            if state == "listening":
+                self._retry_notice_text = ""
         else:
             self._state = "idle"
         self._sync_ui_state()
@@ -3632,6 +5605,11 @@ class TelePWindow(QMainWindow):
         self._state = "paused" if paused else "listening"
         if paused:
             self._level_meter.set_value(0.0)
+            if self._reading_highlight and self._cards:
+                self._cards[-1].set_highlight_index(0)
+        else:
+            for card in self._cards:
+                card.set_highlight_index(-1)
         self._sync_ui_state()
 
     def add_demo_card(self, text: str, timestamp: str | None = None, finished: bool = True) -> CueCard:
@@ -3656,8 +5634,13 @@ class TelePWindow(QMainWindow):
                 base_pt=self._base_pt,
                 view_mode=self._view_mode,
                 timestamp=timestamp,
+                language=self._language,
+                call_mode=self._call_mode,
+                float_opacity=self._float_opacity,
                 parent=self._cue_column,
             )
+            card.refine_requested.connect(self._on_refine_requested)
+            card._point_label.installEventFilter(self)
             # Spec: newest cue sits at the bottom in full contrast.
             self._feed_layout.addWidget(card)
             self._cards.append(card)
@@ -3665,7 +5648,9 @@ class TelePWindow(QMainWindow):
 
             while len(self._cards) > MAX_HISTORY_CARDS:
                 oldest = self._cards.pop(0)
+                oldest.hide()
                 self._feed_layout.removeWidget(oldest)
+                oldest.setParent(None)
                 oldest.deleteLater()
 
             self._sync_ui_state()
@@ -3693,6 +5678,9 @@ class TelePWindow(QMainWindow):
 
     def _on_audio_level(self, level: float) -> None:
         self._level_meter.set_value(level)
+        if self._turn_radar and self._state == "listening":
+            state = self._turn_detector.feed(level, time.monotonic())
+            self._radar_chip.set_active(state == "ready")
 
     def _on_worker_error(self, message: str) -> None:
         self._show_error(message)
@@ -3700,8 +5688,13 @@ class TelePWindow(QMainWindow):
     def _on_worker_stopped(self) -> None:
         self._level_meter.set_value(0.0)
         self._is_paused = False
+        self._retry_notice_text = ""
         self._active_card = None
         self._worker = None
+        self._call_timer.stop()
+        self._pacing_timer.stop()
+        for card in self._cards:
+            card.set_highlight_index(-1)
         if not self._error_wrap.isVisible():
             self._state = "idle"
             self._status_tooltip = "Idle"
@@ -3713,11 +5706,23 @@ class TelePWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # type: ignore[override]
         self._restart_after_stop = False
+        self._call_timer.stop()
+        self._pacing_timer.stop()
+        self._bridge_hide_timer.stop()
+        self._radar_chip.set_active(False)
+        self._flush_settings()
         if self._splash is not None:
             self._dismiss_splash_immediately()
+        if self._preflight_worker is not None and self._preflight_worker.isRunning():
+            self._preflight_worker.wait(1500)
         if self._worker is not None and self._worker.isRunning():
             self._worker.request_stop()
             self._worker.wait(3000)
+        if self._tray is not None:
+            self._tray.hide()
+        if self._unlock_pill is not None:
+            self._unlock_pill.close()
+            self._unlock_pill = None
         super().closeEvent(event)
 
 
@@ -3770,9 +5775,16 @@ def main() -> None:
 
     sig_timer.timeout.connect(_poll_signals)
 
+    win_hotkey: _WindowsHotkeyListener | None = None
+    if sys.platform == "win32":
+        win_hotkey = _WindowsHotkeyListener(lambda: pending_toggle.__setitem__(0, True))
+        win_hotkey.start()
+
     try:
         exit_code = app.exec()
     finally:
+        if win_hotkey is not None:
+            win_hotkey.stop()
         with suppress(OSError):
             if os.path.exists(pid_path):
                 with open(pid_path, "r", encoding="utf-8") as fh:

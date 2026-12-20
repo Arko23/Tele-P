@@ -1,248 +1,259 @@
-<div align="center">
-  <img src="assets/tele-p.svg" alt="Tele-P logo" width="84" height="84" />
-  <h1>Tele-P <span style="color:#D92D20;">(টেলি-P)</span></h1>
-  <p><strong>A minimalist, real-time Bangla conversation teleprompter for live group audio calls.</strong></p>
-  <p>
-    Listen to the other speakers in your call, stream system audio output to Gemini Live,
-    and glance at warm, natural Bangla cue cards — without ever touching your microphone.
-  </p>
+<p align="center">
+  <img src="docs/hero-banner.png" alt="Tele-P — real-time conversation teleprompter for live calls" width="100%" />
+</p>
 
-  <p>
-    <img src="https://img.shields.io/badge/Python-3.10%2B-111111?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
-    <img src="https://img.shields.io/badge/UI-PyQt6-111111?style=flat-square" alt="PyQt6" />
-    <img src="https://img.shields.io/badge/AI-Gemini%20Live%20v1beta-D92D20?style=flat-square" alt="Gemini Live" />
-    <img src="https://img.shields.io/badge/Audio-PipeWire%20%7C%20WASAPI%20Loopback-111111?style=flat-square" alt="PipeWire / WASAPI" />
-    <img src="https://img.shields.io/badge/Fonts-SIL%20OFL%201.1-555555?style=flat-square" alt="SIL OFL 1.1" />
-  </p>
-</div>
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-111111?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
+  <img src="https://img.shields.io/badge/UI-PyQt6-111111?style=flat-square" alt="PyQt6" />
+  <img src="https://img.shields.io/badge/API-Gemini%20Live%20v1beta-D92D20?style=flat-square" alt="Gemini Live" />
+  <img src="https://img.shields.io/badge/Audio-PipeWire%20%7C%20WASAPI-111111?style=flat-square" alt="PipeWire and WASAPI" />
+  <img src="https://img.shields.io/badge/License-SIL%20OFL%20Fonts-555555?style=flat-square" alt="SIL OFL 1.1 fonts" />
+</p>
+
+Tele-P (`টেলি-P` in the UI) is a desktop teleprompter for live group calls, interviews, meetings, presentations, and podcasts. It captures only what other speakers say through your system output, streams that audio to the Gemini Live API, and renders short speaking cues you can glance at in Bangla, English, or Hindi. Your microphone is never opened, and call transcripts are never written to disk.
+
+I originally built Tele-P for Babel Audio voice sessions, where three speakers talk impromptu for seven minutes at a time and blanking mid-turn breaks the flow. The same low-latency pipeline now adapts to six call formats, omitting reactions or follow-up questions whenever they do not belong in the room.
 
 ---
 
-## Preview
+## Previews
 
-### Start Screen (`Hop ON`)
-Minimal white launch canvas with a sequential Nothing OS-style dot-matrix **P** animation, cursor-reactive capillary network with subtle red pulse trails, and a circular-expand reveal into the teleprompter that unmounts cleanly to save CPU during calls.
+### Launch screen
+Minimal launch canvas with a sequential dot-matrix **P** animation, a cursor-reactive line network, and a circular reveal into the workspace. Once the transition finishes, the animation timer and buffers are destroyed so the app uses zero idle CPU during calls.
 
 <p align="center">
-  <img src="docs/preview-splash.png" alt="Tele-P animated splash screen" width="100%" />
+  <img src="docs/preview-splash.png" alt="Tele-P launch screen" width="100%" />
 </p>
 
-### Teleprompter Workspace (Dark & Light Themes)
-Clean, distraction-free cue cards with **Hind Siliguri** typography, crisp red section headings (`রিঅ্যাকশন`, `পয়েন্ট · কথা বলার জন্য`, `প্রশ্ন`), live audio meter, automatic scrolling, and a bottom-center **Start / Pause / Continue** control with **Stop session** safely tucked in the sidebar.
+### Main workspace
+Bundled **Hind Siliguri** and **Inter** typography, red section labels, a clickable call timer, active key/model slot indicator (`K1 · 3.1-flash-live`), inline cue refinement (`Shorter`, `Warmer`, `Fresh`), turn-taking radar (`Your turn · jump in`), and offline `F1`–`F4` bridge phrases.
 
 <p align="center">
-  <img src="docs/preview-home.png" alt="Tele-P main teleprompter workspace in dark mode" width="100%" />
+  <img src="docs/preview-home.png" alt="Tele-P workspace in Babel Audio mode" width="100%" />
 </p>
 
-### Floating Top-Center Bar (Live Call Overlay)
-A frameless, rounded, translucent **Float bar** (`Ctrl+Shift+F`) that stays on top of active call windows on KDE Plasma 6 Wayland, X11, and Windows (`WindowStaysOnTopHint`), sized so an entire 6-sentence Bangla prompt is readable at a glance while keeping your meeting visible underneath.
+### Adaptive call modes
+Empty or placeholder sections are stripped and hidden automatically so a card only shows what you need to say. Interview mode skips forced cross-questions; Presentation mode shows only the talking point.
 
 <p align="center">
-  <img src="docs/preview-float.png" alt="Tele-P rounded translucent floating bar over a group call" width="100%" />
+  <img src="docs/preview-modes.png" alt="Tele-P Interview and Presentation adaptive cue cards" width="100%" />
+</p>
+
+### Translucent Float bar
+A frameless, rounded overlay (`Ctrl+Shift+F`) anchored at top-center over your call window, with a live `40%–100%` opacity slider and click-through lock. When locked, the bar passes clicks straight through to the meeting underneath while keeping a `28×28` red padlock button clickable for instant unlock.
+
+<p align="center">
+  <img src="docs/preview-float.png" alt="Tele-P translucent floating overlay bar" width="100%" />
 </p>
 
 ---
 
-## Key Features
+## Call modes
 
-- **Cross-platform system audio capture**: Records exclusively from your active output device (what *other* speakers say on the call) — **PipeWire/PulseAudio `.monitor`** on Linux and **native WASAPI loopback** (`PyAudioWPatch`) on Windows — never your microphone.
-- **Low-latency Bangla cues**: Streams `16 kHz` mono `s16le` PCM in `40 ms` (`1280`-byte) chunks to Gemini Live (`gemini-3.1-flash-live-preview`) with `400 ms` VAD silence detection and an idle silence gate (`1.2 s` hang time) to save quota.
-- **Natural spoken Bangla structure**: Every cue card delivers:
-  - **রিঅ্যাকশন** — a short, expressive reaction to jump in smoothly
-  - **পয়েন্ট · কথা বলার জন্য** — a natural multi-sentence talking point (start → base → conclude)
-  - **প্রশ্ন** — a polite follow-up question (`আপনি`) to bounce the floor back
-- **Zero-reconnect Pause & Cue**: Tap **`Space`** or your physical **`Pause`** key to flush the current turn (`audio_stream_end`), immediately get a fresh set of cues, and resume on the same live WebSocket.
-- **Multi-key × multi-model failover**: Automatically rotates across optional backup keys (`GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP`, `GEMINI_API_KEY_2`) and fallback Gemini Live models if quota runs out mid-call.
-- **Three view modes**: Full workspace, narrow **Pin on top** side panel, and rounded translucent **Float bar** at top-center.
-- **Light & Dark themes**: Minimal rounded Sun / Moon toggle pill (`Ctrl+Shift+D`) synced across every header, plus bundled `Hind Siliguri` and `Inter` fonts.
-- **Zero-CPU splash unmount**: Background animation timer and network buffers are completely destroyed once you enter the workspace.
-- **CLI mode included**: Run headless in the terminal via `./run.sh --cli`.
+Switching **Mode** updates the prompt rules, section headings, and default tone, address form, and timer (`Custom` leaves your current settings untouched).
+
+| Mode | Defaults | Behavior |
+| :--- | :--- | :--- |
+| **Babel Audio** | Natural, `আপনি`, `07:00` | Warm reaction, 3-part talking point, and a follow-up question only when passing the mic feels natural. |
+| **Interview** | Formal, `আপনি`, `30:00` | Direct answer, brief example, and takeaway (`উত্তর · বলার জন্য`). Omits cross-questions unless invited. |
+| **Zoom / Meet** | Formal, `আপনি`, `30:00` | Short acknowledgment and concise contribution. Adds a question only when clarification helps. |
+| **Presentation** | Formal, `আপনি`, `15:00` | Audience-ready talking point with smooth transitions. Omits chatty reactions and questions. |
+| **Podcast** | Casual, `আপনি`, `30:00` | Expressive reaction, story-driven point, and an optional curious question for banter. |
+| **Custom** | Unchanged | Opens a sanitized **Custom rules** field (`400` chars max) for your own style and structure guidance. |
 
 ---
 
-## How It Works
+## Engineering details
+
+Built by [Arko23](https://github.com/Arko23/Tele-P) with an emphasis on low latency, predictable failure handling, and clean OS integration without heavy dependencies.
+
+- **Output-only audio pipeline**: Captures `pactl get-default-sink` `.monitor` via `parec` on Linux and native WASAPI loopback via `PyAudioWPatch` on Windows (no virtual audio cables). A stateful little-endian resampler converts `44.1 / 48 / 96 kHz` multi-channel loopback into `16 kHz` mono `s16le` PCM in `40 ms` (`1280`-byte) chunks.
+- **Quota-aware streaming**: A `1.2 s` silence gate pauses uploads during dead air while staying safely past the `400 ms` VAD window. On rate-limit or auth failures, `copilot.py` rotates across configured keys and fallback Gemini Live models on the same pipeline, showing a neutral status chip (`Switching to Key 2…`, `Reconnecting in …`).
+- **Zero-reconnect live controls**: Pressing `Space`, `Pause`, or `1`/`2`/`3` (`Shorter`, `Warmer`, `Fresh`) sends control events over the open WebSocket instead of tearing down the session. Global pause uses `SIGUSR1` on Linux/KDE ([toggle-pause.sh](toggle-pause.sh)) and pure-`ctypes` Win32 `RegisterHotKey` (`Pause`, `Ctrl+Alt+Space`) on Windows with no extra packages.
+- **Local cadence & offline rescue**: `TurnTakingDetector` reuses the existing `12.5 Hz` RMS meter feed to spot natural `>= 1.1 s` turn gaps after `>= 1.2 s` of speech. `F1`–`F4` bridge phrases (`Think`, `Clarify`, `Audio cut`, `Pass mic`) render locally with zero network requests, matching the active language, tone, and address form.
+- **Wayland surface discipline**: On KDE Plasma 6 Wayland, `TelePWindow` keeps an 8-bit ARGB surface active from construction so Float corners stay translucent, uses KWin's official D-Bus `/Scripting` API scoped strictly by PID for `keepAbove` and top-center geometry, and pairs `WindowTransparentForInput` with a standalone `FloatUnlockPill` overlay so unlocking works without fighting compositor hit-testing.
+- **Hardened local state & UI**: `settings.py` persists only allowlisted UI preferences via temp file + `fsync` + `os.replace`, `0o600` POSIX permissions, a `64 KB` cap, and `O_NOFOLLOW` + `fstat` checks. `Topic` (`120` chars) and `Custom rules` (`400` chars) strip control characters, neutralize double quotes, and sit inside passive prompt framing. All rendered cue and bridge HTML passes through `html.escape()`.
+- **Pre-flight diagnostics & CI hygiene**: The `Test` button measures live WebSocket handshake latency (`ms`) and samples `~240 ms` of loopback audio before a call, scrubbing any API key strings from diagnostics via `_redact_api_keys()`. The PyInstaller spec (`packaging/tele-p.spec`) and least-privilege GitHub Actions workflow (`contents: read`) actively block `.env`, key files, `settings.json`, and PID files from packaged builds.
+
+---
+
+## How it works
 
 ```mermaid
 flowchart LR
-    A["Call Audio Output\n(Linux .monitor / Windows WASAPI)"] -->|"40 ms / 1280 B\n16 kHz mono s16le PCM"| B["Idle Silence Gate\n& SessionController"]
-    B -->|"WebSocket stream\n(v1beta async client)"| C["Gemini Live API\n(Multi-Key x Model Failover)"]
-    C -->|"Output transcription\n+ Bangla cue parser"| D["Tele-P PyQt6 GUI\n(Normal / Pinned / Float)"]
-    D -.->|"Space / Pause / SIGUSR1\n(audio_stream_end)"| B
+    A["System Audio Output\n(PipeWire .monitor / WASAPI)"] -->|"40 ms / 1280 B\n16 kHz mono s16le"| B["Silence Gate & Local\nTurnTakingDetector"]
+    B -->|"v1beta WebSocket"| C["Gemini Live API\n(Key x Model Failover)"]
+    C -->|"Mode-aware cue parser\n(hides omitted sections)"| D["PyQt6 UI\n(Normal / Pinned / Float)"]
+    D -.->|"Space / Pause / 1-3\n(open socket)"| B
+    E["Offline Bridge Phrases\n(F1-F4, local only)"] --> D
 ```
 
-1. **Device discovery (`copilot.py`)**: On Linux, queries `pactl get-default-sink` and appends `.monitor`. On Windows, enumerates **WASAPI loopback** endpoints via `PyAudioWPatch` (no VB-Cable needed).
-2. **Streaming engine (`copilot.py`)**: Spawns `parec` on Linux or a non-blocking `PyAudioWPatch` callback stream on Windows (with a stateful little-endian resampler converting `44.1/48/96 kHz` multi-channel loopback to `16 kHz` mono `s16le`), filters silence after `1.2 s` to preserve quota, and streams speech to Gemini Live `v1beta`. If a model rejects `TEXT`-only output, it falls back automatically to `AUDIO` + `output_audio_transcription`.
-3. **Cue parsing & failover**: Parses labeled sections (`রিঅ্যাকশন`, `পয়েন্ট`, `প্রশ্ন`) even when bullet formatting varies, rotates through backup keys and models on quota errors, and reconnects cleanly on transient socket drops.
-4. **Desktop UI (`gui.py`)**: Displays cues inside `CueCard` widgets with bundled `Hind Siliguri` & `Inter` fonts, loads `.env` automatically regardless of launcher, controls native `keepAbove` and top-center geometry on KDE Plasma 6 Wayland via `qdbus6 org.kde.KWin /Scripting` (or `WindowStaysOnTopHint` on Windows/X11), and handles Linux global pause via `SIGUSR1` ([toggle-pause.sh](toggle-pause.sh)).
+1. **Device discovery (`copilot.py`)**: Detects the default Linux `.monitor` source or enumerates Windows WASAPI loopback devices.
+2. **Audio & failover loop (`copilot.py`)**: Streams PCM during speech, gates digital silence after `1.2 s`, tries `TEXT` modality first (falling back automatically to `AUDIO` + `output_audio_transcription`), and rotates keys/models on quota or auth errors.
+3. **Cue parsing (`copilot.py`)**: Extracts `Reaction` / `Point` / `Question` (including Bangla, English, Hindi, and mode-specific synonyms like `উত্তর` and `Answer`) and strips placeholder strings so omitted boxes disappear cleanly.
+4. **Desktop client (`gui.py`)**: Renders bundled fonts, loads `.env` from the app folder (or beside `Tele-P.exe` / `AppImage` / user config dir in frozen builds), manages Light/Dark themes, Reading guide pacing, system tray actions, and Float click-through locking.
 
 ---
 
 ## Installation
 
 ### Prerequisites
-- **Python 3.10+** (tested on Python 3.14)
-- A **Google AI Studio** API key (`GEMINI_API_KEY`) — optional backup key(s) supported for uninterrupted calls
-- **Linux** (PipeWire or PulseAudio with `pactl` and `parec`) **or Windows 10/11** (native WASAPI loopback via `PyAudioWPatch`, installed automatically from `requirements.txt`)
+- Python 3.10+ (tested on Python 3.14)
+- A Google AI Studio API key (`GEMINI_API_KEY`); backup keys are optional
+- Linux with PipeWire or PulseAudio (`pactl`, `parec`), or Windows 10/11 (`PyAudioWPatch` installs automatically via `requirements.txt`)
 
----
+### Linux
 
-### Linux (Recommended — Native Support)
+1. Install audio utilities:
+   - **Arch / CachyOS**: `sudo pacman -S python pipewire-pulse libpulse`
+   - **Debian / Ubuntu**: `sudo apt install python3 python3-venv pulseaudio-utils`
+   - **Fedora**: `sudo dnf install python3 pulseaudio-utils`
 
-#### 1. Install system audio tools
-- **Arch / CachyOS**:
-  ```bash
-  sudo pacman -S python pipewire-pulse libpulse
-  ```
-- **Debian / Ubuntu**:
-  ```bash
-  sudo apt install python3 python3-venv pulseaudio-utils
-  ```
-- **Fedora**:
-  ```bash
-  sudo dnf install python3 pulseaudio-utils
-  ```
+   Verify:
+   ```bash
+   pactl get-default-sink
+   which parec
+   ```
 
-Verify PipeWire / PulseAudio monitor detection:
-```bash
-pactl get-default-sink
-which parec
-```
+2. Clone and install dependencies:
+   ```bash
+   git clone https://github.com/Arko23/Tele-P.git
+   cd Tele-P
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
 
-#### 2. Clone & set up virtual environment
-```bash
-git clone https://github.com/Arko23/Tele-P.git
-cd Tele-P
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
+3. Add your key:
+   ```bash
+   cp .env.example .env
+   chmod 600 .env
+   ```
+   Set `GEMINI_API_KEY` (and optional `GEMINI_API_KEY_BACKUP`) inside `.env`.
 
-#### 3. Configure your API key
-```bash
-cp .env.example .env
-chmod 600 .env
-```
-Edit `.env` and add your real `GEMINI_API_KEY` (and optional `GEMINI_API_KEY_BACKUP`).
+4. Launch:
+   ```bash
+   chmod +x run.sh toggle-pause.sh
+   ./run.sh          # GUI
+   ./run.sh --cli    # Headless terminal mode
+   ```
 
-#### 4. Launch Tele-P
-```bash
-chmod +x run.sh toggle-pause.sh
-./run.sh
-```
+   For global pause on KDE Plasma, bind your `Pause` key to `/path/to/Tele-P/toggle-pause.sh` in **System Settings → Keyboard → Shortcuts → Add New → Command or Script**.
 
-Headless terminal mode:
-```bash
-./run.sh --cli
-```
+### Windows 10 / 11
 
-*(Optional — KDE Plasma global shortcut)*: Bind your physical **`Pause`** key to `/path/to/tele-p/toggle-pause.sh` in **System Settings → Keyboard → Shortcuts → Add New → Command or Script** to pause and generate cues even when another window has focus.
+No VB-Cable or WSL2 is needed. `requirements.txt` installs `PyAudioWPatch` for native WASAPI loopback capture.
 
----
-
-### Windows 10 / 11 (Native WASAPI Loopback)
-
-No virtual audio cable (VB-Cable) or WSL2 is required — `requirements.txt` automatically installs `PyAudioWPatch` on Windows to capture your default speakers/headphones via **WASAPI loopback**.
-
-#### 1. Clone & set up virtual environment (PowerShell)
 ```powershell
 git clone https://github.com/Arko23/Tele-P.git
 cd Tele-P
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-```
-
-#### 2. Configure your API key
-```powershell
 Copy-Item .env.example .env
 ```
-Open `.env` in Notepad and set your real `GEMINI_API_KEY` (and optional `GEMINI_API_KEY_BACKUP`). `Tele-P` loads `.env` automatically on Windows and Linux.
 
-#### 3. Launch Tele-P
-- **GUI (no console window)**: double-click `run.bat`, or run:
-  ```powershell
-  .\run.ps1
-  ```
-- **Terminal / CLI mode**:
-  ```powershell
-  .\run.bat --cli
-  ```
+Edit `.env` in Notepad to add `GEMINI_API_KEY`, then launch:
+- Double-click `run.bat` or run `.\run.ps1` for the GUI (no console window)
+- Run `.\run.bat --cli` for terminal mode
 
-*(Quick Windows audio diagnostic)*: To verify WASAPI loopback devices are visible, run `.\.venv\Scripts\python.exe -m pyaudiowpatch`. *(Note: the global `SIGUSR1` script `toggle-pause.sh` is Linux/KDE-only; in-window `Space` and `Pause` keys work natively on both Windows and Linux.)*
+Global `Pause` and `Ctrl+Alt+Space` hotkeys register automatically via Win32 `RegisterHotKey`. To list loopback devices directly, run `.\.venv\Scripts\python.exe -m pyaudiowpatch`.
+
+### Packaged builds (GitHub Actions)
+
+`packaging/tele-p.spec` and `.github/workflows/build.yml` produce standalone binaries on `v*` tags or manual `workflow_dispatch`:
+- `Tele-P-windows-x64` (`Tele-P.exe`, one-file PyInstaller bundle)
+- `Tele-P-linux-x86_64` (`Tele-P-x86_64.AppImage`)
+
+Place your `.env` beside the executable/AppImage, or in `~/.config/tele-p/.env` (Linux) / `%APPDATA%\Tele-P\.env` (Windows).
 
 ---
 
 ## Configuration
 
-All secrets and optional overrides live in a local `.env` file (excluded from Git via `.gitignore`):
+Secrets and optional overrides stay in `.env` (ignored by Git):
 
-| Variable | Required | Description |
+| Variable | Required | Purpose |
 | :--- | :---: | :--- |
-| `GEMINI_API_KEY` | Yes | Primary Google AI Studio Gemini API key. |
-| `GEMINI_API_KEY_BACKUP` | No | First backup key for automatic quota failover. |
-| `GEMINI_API_KEY_2` | No | Additional backup key. |
-| `GEMINI_LIVE_MODEL` | No | Overrides default model (`gemini-3.1-flash-live-preview`). |
+| `GEMINI_API_KEY` | Yes | Primary Google AI Studio API key |
+| `GEMINI_API_KEY_BACKUP` | No | First backup key for quota failover |
+| `GEMINI_API_KEY_2` | No | Second backup key |
+| `GEMINI_LIVE_MODEL` | No | Overrides the starting model (`gemini-3.1-flash-live-preview`) |
 
-**Default model failover order**:
+Default model failover order:
 1. `gemini-3.1-flash-live-preview`
 2. `gemini-2.5-flash-native-audio-latest`
 3. `gemini-4-live`
 4. `gemini-3.8-live`
 5. `gemini-live-1`
 
-Tele-P tries every configured API key on each model before stepping down to the next fallback model.
+Each model cycles through every configured API key before moving to the next model.
 
 ---
 
-## Controls & Shortcuts
+## Controls & shortcuts
 
-| Action | Shortcut / Control |
+| Action | Control |
 | :--- | :--- |
-| Pause & generate fresh cues / Continue | `Space`, `Pause`, or bottom-center button |
-| Toggle global pause (Linux / KDE) | `./toggle-pause.sh` (sends `SIGUSR1`) |
-| Toggle Float top-center bar | `Ctrl+Shift+F` or sidebar **Float bar** toggle |
-| Toggle Light / Dark theme | `Ctrl+Shift+D` or rounded Sun / Moon pill |
-| Increase / decrease Bangla font size | `Ctrl++` / `Ctrl+-` or `A+` / `A−` buttons |
+| Pause & generate cues / Continue | `Space`, `Pause`, or bottom-center button |
+| Global pause (Windows) | `Pause` or `Ctrl+Alt+Space` |
+| Global pause (Linux / KDE) | `./toggle-pause.sh` (`SIGUSR1`) |
+| Refine newest cue | `1` (`Shorter`), `2` (`Warmer`), `3` (`Fresh`) or card header buttons |
+| Offline bridge phrases | `F1` (`Think`), `F2` (`Clarify`), `F3` (`Audio cut`), `F4` (`Pass mic`); click card or `Esc` to dismiss |
+| Float top-center overlay | `Ctrl+Shift+F` or sidebar **Float bar** toggle |
+| Lock / unlock click-through | Lock icon, `Ctrl+Shift+L`, or tray **Unlock Float bar** |
+| Float opacity (`40%–100%`) | Slider in Float header |
+| Call countdown timer | Click `07:00` chip (`5 / 7 / 10 / 15 / 30 min`) |
+| Reading guide highlight | Sidebar toggle; click point text while paused to advance |
+| Light / Dark theme | `Ctrl+Shift+D` or rounded Sun / Moon pill |
+| Font size | `Ctrl++` / `Ctrl+-` or `A+` / `A−` |
 | Stop active session | **Stop session** button in sidebar |
-| Reposition Float bar | Drag any empty area of the Float header |
+| Move Float bar | Drag any open area of the Float header |
 
 ---
 
-## Security & Privacy
+## Security & privacy
 
-- **Never commit `.env`**: `.gitignore` blocks `.env`, `.env.*` (keeping only `.env.example`), `.venv/`, `*.key`, `*.pem`, `*.pid`, and temporary runtime files.
-- **No microphone access**: Audio capture reads exclusively from the selected output sink's `.monitor` source.
-- **Local keys only**: API keys are loaded locally from environment variables or `.env` and are never written to logs or source files.
+- **No committed secrets**: `.gitignore` excludes `.env`, `.env.*` (keeping `.env.example`), `*.key`, `*.pem`, `settings.json`, `*.pid`, `dist/`, `build/`, `AppDir/`, and `*.AppImage`.
+- **Zero call history**: Cues, bridge cards, and audio buffers live only in memory and are discarded on clear or exit.
+- **Strict preferences file**: `~/.config/tele-p/settings.json` (Linux) or `%APPDATA%\Tele-P\settings.json` (Windows) stores allowlisted UI preferences only, with `0o600` POSIX permissions, `64 KB` size limit, and `O_NOFOLLOW` protection.
+- **Input & rendering hygiene**: `Topic` and `Custom rules` strip control characters, neutralize double quotes, and sit inside passive framing; all rich text is passed through `html.escape()`.
+- **Key redaction**: Pre-flight checks and failover warnings scrub configured key values before display.
 
 ---
 
-## Project Structure
+## Project structure
 
 ```text
 .
+├── .github/workflows/
+│   └── build.yml           # Windows .exe and Linux AppImage CI workflow
 ├── assets/
 │   └── tele-p.svg          # Dot-matrix P brand icon
 ├── docs/
-│   ├── preview-splash.png  # Start screen preview
-│   ├── preview-home.png    # Main teleprompter preview
+│   ├── hero-banner.png     # Repository banner
+│   ├── preview-splash.png  # Launch screen preview
+│   ├── preview-home.png    # Workspace preview (Babel Audio mode)
+│   ├── preview-modes.png   # Adaptive Interview / Presentation cards
 │   └── preview-float.png   # Translucent Float bar preview
 ├── fonts/
 │   ├── HindSiliguri-*.ttf  # Bundled Bangla fonts (400/500/600)
 │   ├── Inter-400-600-latin.ttf
 │   └── OFL-NOTICE.txt      # SIL OFL 1.1 license notice
-├── copilot.py              # PipeWire / WASAPI capture + Gemini Live engine
-├── gui.py                  # PyQt6 UI, splash screen, Float bar
-├── run.sh                  # Linux launcher (GUI / --cli)
-├── run.bat                 # Windows double-click launcher (GUI / --cli)
-├── run.ps1                 # Windows PowerShell launcher (GUI / --cli)
-├── toggle-pause.sh         # Global SIGUSR1 pause toggle helper (Linux/KDE)
-├── requirements.txt        # Python dependencies
-├── .env.example            # Safe template for API keys
-└── .gitignore              # Secret & runtime exclusions
+├── packaging/
+│   └── tele-p.spec         # PyInstaller spec with secret-exclusion filter
+├── copilot.py              # PipeWire / WASAPI capture, Gemini Live, modes, radar, bridge phrases
+├── gui.py                  # PyQt6 UI, splash screen, Float bar, unlock pill, system tray
+├── settings.py             # Validated non-secret preferences persistence
+├── run.sh / run.bat / run.ps1
+├── toggle-pause.sh         # Global SIGUSR1 pause toggle (Linux/KDE)
+├── requirements.txt
+├── .env.example
+└── .gitignore
 ```
 
 ---
 
-## Font Attribution & License
+## License & attribution
 
 Bundled **Hind Siliguri** (Copyright © 2015 Indian Type Foundry) and **Inter** fonts are licensed under the **SIL Open Font License 1.1** (`http://scripts.sil.org/OFL`). See [fonts/OFL-NOTICE.txt](fonts/OFL-NOTICE.txt).
