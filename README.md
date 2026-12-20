@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Arko23/Tele-P/main/docs/hero-banner.png?v=2" alt="Tele-P — real-time conversation teleprompter for live calls" width="100%" />
+  <img src="docs/hero-banner-blue.png" alt="Tele-P — real-time conversation teleprompter for live calls" width="100%" />
 </p>
 
 <p align="center">
@@ -22,28 +22,28 @@ Tele-P is built to help voice actors stay steady during live group voice session
 Animated `7×8` dot-matrix **Boom-Mic P** logo (sequential stand/stem light-up, blooming white condenser capsule, shimmering inner grille dots, and a pulsing tip LED) over converging **Vocal Flow Streams** with inward blue pulse trails. Once you click **Hop ON** and the circular reveal completes, the animation timer and buffers are destroyed so the app uses zero idle CPU during calls.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Arko23/Tele-P/main/docs/preview-splash.png?v=2" alt="Tele-P launch screen" width="100%" />
+  <img src="docs/preview-splash-blue.png" alt="Tele-P launch screen" width="100%" />
 </p>
 
 ### Main workspace
 Bundled **Hind Siliguri** and **Inter** typography, bright blue (`#0096FF`) section labels, a clickable call timer, active key/model slot indicator (`K1 · 3.1-flash-live`), privacy toggles (**Hide on share** and **Phone view** `BETA`), inline cue refinement (`Shorter`, `Warmer`, `Fresh`), turn-taking radar (`Your turn · jump in`), and offline `F1`–`F4` bridge phrases.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Arko23/Tele-P/main/docs/preview-home.png?v=2" alt="Tele-P workspace in Babel Audio mode" width="100%" />
+  <img src="docs/preview-home-blue.png" alt="Tele-P workspace in Babel Audio mode" width="100%" />
 </p>
 
 ### Adaptive call modes
 Empty or placeholder sections are stripped and hidden automatically so a card only shows what you need to say. Interview mode skips forced cross-questions; Presentation mode shows only the talking point.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Arko23/Tele-P/main/docs/preview-modes.png?v=2" alt="Tele-P Interview and Presentation adaptive cue cards" width="100%" />
+  <img src="docs/preview-modes-blue.png" alt="Tele-P Interview and Presentation adaptive cue cards" width="100%" />
 </p>
 
 ### Translucent Float bar
 A frameless, rounded overlay (`Ctrl+Shift+F`) anchored at top-center over your call window, with a live `40%–100%` opacity slider and click-through lock. When locked, the bar passes clicks straight through to the meeting underneath while keeping a `28×28` blue padlock button clickable for instant unlock.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Arko23/Tele-P/main/docs/preview-float.png?v=2" alt="Tele-P translucent floating overlay bar" width="100%" />
+  <img src="docs/preview-float-blue.png" alt="Tele-P translucent floating overlay bar" width="100%" />
 </p>
 
 ---
@@ -241,11 +241,11 @@ Each model cycles through every configured API key before moving to the next mod
 ├── assets/
 │   └── tele-p.svg          # Dot-matrix Boom-Mic P brand icon
 ├── docs/
-│   ├── hero-banner.png     # Repository banner
-│   ├── preview-splash.png  # Launch screen preview
-│   ├── preview-home.png    # Workspace preview (Babel Audio mode)
-│   ├── preview-modes.png   # Adaptive Interview / Presentation cards
-│   └── preview-float.png   # Translucent Float bar preview
+│   ├── hero-banner-blue.png    # Repository banner
+│   ├── preview-splash-blue.png # Launch screen preview
+│   ├── preview-home-blue.png   # Workspace preview (Babel Audio + privacy toggles)
+│   ├── preview-modes-blue.png  # Adaptive Interview / Presentation cards
+│   └── preview-float-blue.png  # Translucent Float bar preview
 ├── fonts/
 │   ├── HindSiliguri-*.ttf  # Bundled Bangla fonts (400/500/600)
 │   ├── Inter-400-600-latin.ttf
