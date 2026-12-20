@@ -25,20 +25,20 @@
   <circle cx="21.27" cy="29.40" r="1.08" fill="#262626"/>
   <circle cx="24.53" cy="29.40" r="1.08" fill="#262626"/>
   <circle cx="27.80" cy="29.40" r="1.08" fill="#262626"/>
-  <circle cx="8.20" cy="29.40" r="1.08" fill="#D92D20"/>
-  <circle cx="11.47" cy="29.40" r="1.08" fill="#D92D20"/>
-  <circle cx="14.73" cy="29.40" r="1.08" fill="#D92D20"/>
-  <circle cx="11.47" cy="26.14" r="1.08" fill="#D92D20"/>
-  <circle cx="11.47" cy="22.89" r="1.08" fill="#D92D20"/>
-  <circle cx="11.47" cy="19.63" r="1.08" fill="#D92D20"/>
-  <circle cx="11.47" cy="16.37" r="1.08" fill="#D92D20"/>
-  <circle cx="11.47" cy="13.11" r="1.08" fill="#D92D20"/>
-  <circle cx="11.47" cy="9.86" r="1.08" fill="#D92D20"/>
-  <circle cx="11.47" cy="6.60" r="1.08" fill="#D92D20"/>
-  <circle cx="14.73" cy="19.63" r="1.08" fill="#D92D20"/>
-  <circle cx="18.00" cy="19.63" r="1.08" fill="#D92D20"/>
-  <circle cx="21.27" cy="19.63" r="1.08" fill="#D92D20"/>
-  <circle cx="24.53" cy="16.37" r="1.08" fill="#D92D20"/>
+  <circle cx="8.20" cy="29.40" r="1.08" fill="#0096FF"/>
+  <circle cx="11.47" cy="29.40" r="1.08" fill="#0096FF"/>
+  <circle cx="14.73" cy="29.40" r="1.08" fill="#0096FF"/>
+  <circle cx="11.47" cy="26.14" r="1.08" fill="#0096FF"/>
+  <circle cx="11.47" cy="22.89" r="1.08" fill="#0096FF"/>
+  <circle cx="11.47" cy="19.63" r="1.08" fill="#0096FF"/>
+  <circle cx="11.47" cy="16.37" r="1.08" fill="#0096FF"/>
+  <circle cx="11.47" cy="13.11" r="1.08" fill="#0096FF"/>
+  <circle cx="11.47" cy="9.86" r="1.08" fill="#0096FF"/>
+  <circle cx="11.47" cy="6.60" r="1.08" fill="#0096FF"/>
+  <circle cx="14.73" cy="19.63" r="1.08" fill="#0096FF"/>
+  <circle cx="18.00" cy="19.63" r="1.08" fill="#0096FF"/>
+  <circle cx="21.27" cy="19.63" r="1.08" fill="#0096FF"/>
+  <circle cx="24.53" cy="16.37" r="1.08" fill="#0096FF"/>
   <circle cx="14.73" cy="6.60" r="1.08" fill="#F2F2F2"/>
   <circle cx="18.00" cy="6.60" r="1.08" fill="#F2F2F2"/>
   <circle cx="21.27" cy="6.60" r="1.08" fill="#F2F2F2"/>

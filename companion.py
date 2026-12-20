@@ -74,7 +74,7 @@ _INDEX_HTML = """<!doctype html>
     --text: #111111;
     --text2: #555555;
     --text3: #6B6B6B;
-    --rec: #D92D20;
+    --rec: #0096FF;
     --ok: #1A7F37;
   }
   [data-theme="dark"] {
@@ -85,7 +85,7 @@ _INDEX_HTML = """<!doctype html>
     --text: #F2F2F2;
     --text2: #B0B0B0;
     --text3: #8C8C8C;
-    --rec: #F04438;
+    --rec: #0096FF;
     --ok: #5BC27A;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }

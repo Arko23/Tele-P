@@ -36,6 +36,7 @@ from PyQt6.QtGui import (
     QLinearGradient,
     QPainter,
     QPainterPath,
+    QPalette,
     QPen,
     QPixmap,
     QShortcut,
@@ -47,6 +48,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListView,
     QMainWindow,
     QMenu,
     QPushButton,
@@ -84,7 +86,7 @@ THEMES: dict[str, dict[str, str]] = {
         "text3": "#6B6B6B",
         "ink": "#111111",
         "on_ink": "#FFFFFF",
-        "rec": "#D92D20",
+        "rec": "#0096FF",
         "ok": "#1A7F37",
         "err": "#B3261E",
         "err_bg": "#FDEDEC",
@@ -100,7 +102,7 @@ THEMES: dict[str, dict[str, str]] = {
         "text3": "#8C8C8C",
         "ink": "#F2F2F2",
         "on_ink": "#111111",
-        "rec": "#D92D20",
+        "rec": "#0096FF",
         "ok": "#5BC27A",
         "err": "#FF8A80",
         "err_bg": "#2A1715",
@@ -1484,9 +1486,9 @@ class SplashOverlay(QWidget):
             p0.setY(nd.y)
             painter.drawEllipse(p0, 1.15, 1.15)
 
-        # --- Flowing red blood-vessel pulses (#D92D20) ---
+        # --- Flowing bright-blue vocal pulses (#0096FF) ---
         inv_trail = 1.0 / self._TRAIL
-        r_col = QColor(217, 45, 32)
+        r_col = QColor(0, 150, 255)
         for p in self._pulses:
             tr = p.tr
             tr_len = len(tr)
@@ -1602,7 +1604,7 @@ class SplashOverlay(QWidget):
                     b_u = (phase * 2.0) if phase < 0.5 else ((phase - 0.5) * 2.0)
                     wave = 0.5 - 0.5 * math.cos(math.pi * b_u)
                     dot_op *= (1.0 - 0.72 * wave) if phase < 0.5 else (0.28 + 0.72 * wave)
-                painter.setBrush(QColor(217, 45, 32, min(255, int(round(dot_op * 255)))))
+                painter.setBrush(QColor(0, 150, 255, min(255, int(round(dot_op * 255)))))
                 rr = base_r * dot_sc
                 painter.drawEllipse(QPointF(logo_x + cx * 3.0, logo_y + cy * 3.0), rr, rr)
 
@@ -1631,7 +1633,7 @@ class SplashOverlay(QWidget):
                 rr = base_r * dot_sc
                 painter.drawEllipse(QPointF(logo_x + cx * 3.0, logo_y + cy * 3.0), rr, rr)
 
-            # 4. Brand title: টেলি-P (36px Hind Siliguri SemiBold, P in #D92D20; rise 0.7s @ 1.55s)
+            # 4. Brand title: টেলি-P (36px Hind Siliguri SemiBold, P in #0096FF; rise 0.7s @ 1.55s)
             name_age = elapsed - 1.55
             if name_age > 0.0:
                 nu = min(1.0, name_age / 0.70)
@@ -1656,7 +1658,7 @@ class SplashOverlay(QWidget):
                 baseline_y = title_top + (44.0 - fm_t.height()) * 0.5 + fm_t.ascent()
                 painter.setPen(QColor("#111111"))
                 painter.drawText(QPointF(tx0, baseline_y), prefix)
-                painter.setPen(QColor("#D92D20"))
+                painter.setPen(QColor("#0096FF"))
                 painter.drawText(QPointF(tx0 + pw, baseline_y), suffix)
                 painter.restore()
 
@@ -1684,7 +1686,7 @@ class SplashOverlay(QWidget):
                     painter.setBrush(Qt.BrushStyle.NoBrush)
                     painter.drawRoundedRect(br.adjusted(-4.0, -4.0, 4.0, 4.0), 13.0, 13.0)
 
-                btn_color = QColor("#C7291D") if self._hop_hovered else QColor("#D92D20")
+                btn_color = QColor("#007AD6") if self._hop_hovered else QColor("#0096FF")
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(btn_color)
                 painter.drawRoundedRect(br, 10.0, 10.0)
@@ -1804,7 +1806,7 @@ class DotMatrixLogo(QWidget):
         for cx, cy in _LOGO_UNLIT_DOTS:
             painter.drawEllipse(QPointF(cx, cy), _LOGO_DOT_R, _LOGO_DOT_R)
 
-        painter.setBrush(QColor("#D92D20"))
+        painter.setBrush(QColor("#0096FF"))
         for cx, cy in _LOGO_LIT_DOTS:
             painter.drawEllipse(QPointF(cx, cy), _LOGO_DOT_R, _LOGO_DOT_R)
 
@@ -1976,6 +1978,12 @@ class MinimalComboBox(QComboBox):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._chevron_color = "#6B6B6B"
+        self._popup_theme: dict[str, str] | None = None
+        self._popup_font = "Inter"
+        popup_view = QListView(self)
+        popup_view.setUniformItemSizes(True)
+        popup_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setView(popup_view)
         self.setFixedHeight(32)
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -1986,6 +1994,90 @@ class MinimalComboBox(QComboBox):
     def set_chevron_color(self, color: str) -> None:
         self._chevron_color = color
         self.update()
+
+    def apply_popup_theme(self, theme: dict[str, str], ui_font: str = "Inter") -> None:
+        """Force explicit popup colors on Breeze/Wayland so light mode never paints dark OS menus."""
+        self._popup_theme = dict(theme)
+        self._popup_font = ui_font
+        self._sync_popup_styles()
+
+    def _sync_popup_styles(self) -> None:
+        t = self._popup_theme
+        if t is None:
+            return
+        bg = QColor(t["card"])
+        fg = QColor(t["text"])
+        sel_bg = QColor(t["field"])
+        muted = QColor(t["text3"])
+
+        view = self.view()
+        if view is None:
+            return
+        pal = view.palette()
+        for role in (
+            QPalette.ColorRole.Window,
+            QPalette.ColorRole.Base,
+            QPalette.ColorRole.Button,
+            QPalette.ColorRole.AlternateBase,
+        ):
+            pal.setColor(role, bg)
+        for role in (
+            QPalette.ColorRole.Text,
+            QPalette.ColorRole.WindowText,
+            QPalette.ColorRole.ButtonText,
+        ):
+            pal.setColor(QPalette.ColorGroup.All, role, fg)
+            pal.setColor(QPalette.ColorGroup.Disabled, role, muted)
+        pal.setColor(QPalette.ColorRole.Highlight, sel_bg)
+        pal.setColor(QPalette.ColorRole.HighlightedText, fg)
+
+        view.setPalette(pal)
+        view.setAutoFillBackground(True)
+        vp = view.viewport()
+        if vp is not None:
+            vp.setPalette(pal)
+            vp.setAutoFillBackground(True)
+        view.setStyleSheet(
+            f"""
+            QListView {{
+                background-color: {t['card']};
+                color: {t['text']};
+                border: none;
+                outline: none;
+                padding: 3px 0px;
+                font-family: '{self._popup_font}', sans-serif;
+                font-size: 13px;
+            }}
+            QListView::item {{
+                background-color: {t['card']};
+                color: {t['text']};
+                padding: 5px 10px;
+                min-height: 22px;
+            }}
+            QListView::item:hover, QListView::item:selected {{
+                background-color: {t['field']};
+                color: {t['text']};
+            }}
+            QListView::item:disabled {{
+                background-color: {t['card']};
+                color: {t['text3']};
+            }}
+            """
+        )
+        view.setAutoFillBackground(True)
+        if vp is not None:
+            vp.setAutoFillBackground(True)
+        container = view.parentWidget()
+        if container is not None and container is not self:
+            container.setPalette(pal)
+            container.setStyleSheet(
+                f"background-color: {t['card']}; border: 1px solid {t['line']};"
+            )
+            container.setAutoFillBackground(True)
+
+    def showPopup(self) -> None:  # type: ignore[override]
+        self._sync_popup_styles()
+        super().showPopup()
 
     def paintEvent(self, _event) -> None:  # type: ignore[override]
         from PyQt6.QtWidgets import QStyle, QStyleOptionComboBox, QStylePainter
@@ -2178,7 +2270,7 @@ class ActionDock(QWidget):
 
         if self._mode == "listening":
             bg = t["rec"]
-            bg_hover = "#C4271B"
+            bg_hover = "#007AD6"
             fg = "#FFFFFF"
             kbd_border = "rgba(255, 255, 255, 0.6)"
             self._btn.setEnabled(True)
@@ -2259,7 +2351,7 @@ class ActionDock(QWidget):
                 r.width() + spread,
                 r.height() + spread,
             )
-            ring_color = QColor("#D92D20")
+            ring_color = QColor("#0096FF")
             ring_color.setAlpha(alpha)
             painter.setPen(QPen(ring_color, max(1.0, spread)))
             painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -2662,7 +2754,7 @@ class CueCard(QFrame):
             card_border = t["line"]
             copy_hover = t["field"]
 
-        section_red = "#F04438" if is_dark else t["rec"]
+        section_accent = t["rec"]
 
         self.setStyleSheet(
             f"""
@@ -2684,7 +2776,7 @@ class CueCard(QFrame):
             }}
             QLabel#CueSectionLabel {{
                 background: transparent;
-                color: {section_red};
+                color: {section_accent};
                 font-family: '{bn_med}', '{self._fonts['bn_regular']}', 'Noto Sans Bengali', sans-serif;
                 font-size: {lbl_size}px;
                 font-weight: 500;
@@ -2727,7 +2819,7 @@ class CueCard(QFrame):
             sentences = _split_cue_sentences(text)
             if sentences:
                 hl_i = highlight_idx % len(sentences)
-                hl_bg = "rgba(240, 68, 56, 0.20)" if is_dark else "rgba(217, 45, 32, 0.11)"
+                hl_bg = "rgba(0, 150, 255, 0.22)" if is_dark else "rgba(0, 150, 255, 0.14)"
                 parts = []
                 for idx, sent in enumerate(sentences):
                     esc = html.escape(sent).replace("\n", "<br/>")
@@ -3013,30 +3105,30 @@ class TurnRadarChip(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         is_dark = self._theme["bg"] == "#0F0F0F"
-        red = QColor("#F04438" if is_dark else "#D92D20")
+        accent = QColor("#0096FF")
         w = float(self.width())
         h = float(self.height())
-        bg = QColor(28, 14, 13, 200) if is_dark else QColor(red)
+        bg = QColor(6, 26, 44, 200) if is_dark else QColor(accent)
         if not is_dark:
             bg.setAlpha(30)
-        border = QColor(red)
-        border.setAlpha(175 if is_dark else 155)
+        border = QColor(accent)
+        border.setAlpha(185 if is_dark else 160)
         painter.setBrush(bg)
         painter.setPen(QPen(border, 1.0))
         painter.drawRoundedRect(QRectF(0.5, 0.5, w - 1.0, h - 1.0), h / 2.0 - 0.5, h / 2.0 - 0.5)
 
         cx = h / 2.0 + 1.0
         cy = h / 2.0
-        halo = QColor(red)
+        halo = QColor(accent)
         halo.setAlpha(int(120 * (1.0 - self._pulse)))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(halo)
         hr = 3.5 + 4.5 * self._pulse
         painter.drawEllipse(QPointF(cx, cy), hr, hr)
-        painter.setBrush(red)
+        painter.setBrush(accent)
         painter.drawEllipse(QPointF(cx, cy), 3.5, 3.5)
 
-        painter.setPen(red)
+        painter.setPen(accent)
         painter.setFont(self._font())
         painter.drawText(
             QRectF(h + 1.0, 0.0, w - h - 4.0, h),
@@ -3099,7 +3191,7 @@ class BridgeCard(QFrame):
     def _render(self) -> None:
         t = self._theme
         is_dark = t["bg"] == "#0F0F0F"
-        red = "#F04438" if is_dark else t["rec"]
+        accent = t["rec"]
         if self._floating:
             a = _float_card_alpha(self._opacity, is_dark)
             bg = f"rgba(26, 26, 26, {a})" if is_dark else f"rgba(255, 255, 255, {a})"
@@ -3111,7 +3203,7 @@ class BridgeCard(QFrame):
             f"QFrame#BridgeCard QLabel {{ background: transparent; border: none; }}"
         )
         self._kind_lbl.setStyleSheet(
-            f"color: {red}; font-family: '{self._fonts['ui']}', sans-serif; font-size: 11px; font-weight: 600;"
+            f"color: {accent}; font-family: '{self._fonts['ui']}', sans-serif; font-size: 11px; font-weight: 600;"
         )
         self._kind_lbl.setText(f"{self._key} · Bridge · {self._kind}" if self._key else "Bridge")
         fam = html.escape(self._fonts["bn_medium"])
@@ -3159,12 +3251,12 @@ class FloatUnlockPill(QWidget):
         self._btn.setToolTip("Unlock Float bar (Ctrl+Shift+L)")
         self._btn.clicked.connect(self.unlocked.emit)
         layout.addWidget(self._btn)
-        self.set_appearance(dark=True, rec_color="#D92D20")
+        self.set_appearance(dark=True, rec_color="#0096FF")
 
     def set_appearance(self, dark: bool, rec_color: str) -> None:
         bg = "rgba(32, 32, 32, 232)" if dark else "rgba(255, 255, 255, 238)"
         hov = "rgba(48, 48, 48, 245)" if dark else "rgba(240, 240, 238, 248)"
-        border = "rgba(217, 45, 32, 180)"
+        border = "rgba(0, 150, 255, 190)"
         self._btn.setIcon(QIcon(_make_icon_pixmap("lock", rec_color, 14)))
         self._btn.setIconSize(QSize(14, 14))
         self._btn.setStyleSheet(
@@ -4342,6 +4434,14 @@ class TelePWindow(QMainWindow):
         self._lang_combo.set_chevron_color(t["text3"])
         self._tone_combo.set_chevron_color(t["text3"])
         self._mode_combo.set_chevron_color(t["text3"])
+        for combo in (
+            self._source_combo,
+            self._model_combo,
+            self._lang_combo,
+            self._tone_combo,
+            self._mode_combo,
+        ):
+            combo.apply_popup_theme(t, ui)
         self._pin_pill.set_state(self._is_pinned, t["text3"], t["ink"], t["on_ink"])
         self._float_pill.set_state(self._is_floating, t["text3"], t["ink"], t["on_ink"])
         self._guide_pill.set_state(self._reading_highlight, t["text3"], t["ink"], t["on_ink"])
@@ -4527,7 +4627,7 @@ class TelePWindow(QMainWindow):
             }}
             QLabel#BetaTag {{
                 background: transparent;
-                color: {t['text3']};
+                color: #D92D20;
                 font-family: '{ui}', sans-serif;
                 font-size: 9px;
                 font-weight: 600;
@@ -4940,7 +5040,7 @@ class TelePWindow(QMainWindow):
         t = self._theme
         ui = self._fonts["ui"]
         if self._state == "listening":
-            bg, hover, fg, text, icon_kind = t["rec"], "#C4271B", "#FFFFFF", "Pause", "pause"
+            bg, hover, fg, text, icon_kind = t["rec"], "#007AD6", "#FFFFFF", "Pause", "pause"
             self._float_action_btn.setEnabled(True)
         elif self._state == "paused":
             bg = t["ink"]
