@@ -120,10 +120,15 @@ _LOGO_LIT_DOTS: tuple[tuple[float, float], ...] = (
 
 
 def get_pid_file_path() -> str:
+    import tempfile
+
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
+        return os.path.join(base, "tele-p.pid")
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
     if runtime_dir and os.path.isdir(runtime_dir):
         return os.path.join(runtime_dir, "tele-p.pid")
-    return f"/tmp/tele-p-{os.getuid()}.pid"
+    return os.path.join(tempfile.gettempdir(), f"tele-p-{os.getuid()}.pid")
 
 
 def load_bundled_fonts() -> dict[str, str]:
@@ -3567,7 +3572,7 @@ class TelePWindow(QMainWindow):
         api_keys = copilot.load_api_keys()
         if not api_keys:
             self._show_error(
-                "GEMINI_API_KEY is not set. Add it to ~/Projects/babel-copilot/.env or export it before launching."
+                "GEMINI_API_KEY is not set. Add it to .env in the Tele-P folder or export it before launching."
             )
             return
 
@@ -3576,7 +3581,7 @@ class TelePWindow(QMainWindow):
             self._refresh_monitors(select_default=True)
             monitor_source = self._source_combo.currentData()
         if not monitor_source:
-            self._show_error("No PipeWire .monitor audio output device found.")
+            self._show_error("No system audio output loopback/monitor device found.")
             return
 
         self._state = "connecting"
@@ -3721,6 +3726,13 @@ BabelCopilotWindow = TelePWindow
 
 
 def main() -> None:
+    if sys.platform == "win32":
+        with suppress(Exception):
+            import ctypes
+
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+                "TeleP.BanglaTeleprompter"
+            )
     app = QApplication(sys.argv)
     app.setApplicationName("Tele-P")
     app.setDesktopFileName("tele-p")

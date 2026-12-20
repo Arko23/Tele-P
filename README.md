@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/Python-3.10%2B-111111?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/UI-PyQt6-111111?style=flat-square" alt="PyQt6" />
     <img src="https://img.shields.io/badge/AI-Gemini%20Live%20v1beta-D92D20?style=flat-square" alt="Gemini Live" />
-    <img src="https://img.shields.io/badge/Audio-PipeWire%20%2F%20PulseAudio-111111?style=flat-square" alt="PipeWire" />
+    <img src="https://img.shields.io/badge/Audio-PipeWire%20%7C%20WASAPI%20Loopback-111111?style=flat-square" alt="PipeWire / WASAPI" />
     <img src="https://img.shields.io/badge/Fonts-SIL%20OFL%201.1-555555?style=flat-square" alt="SIL OFL 1.1" />
   </p>
 </div>
@@ -35,7 +35,7 @@ Clean, distraction-free cue cards with **Hind Siliguri** typography, crisp red s
 </p>
 
 ### Floating Top-Center Bar (Live Call Overlay)
-A frameless, rounded, translucent **Float bar** (`Ctrl+Shift+F`) that stays on top of active call windows on KDE Plasma 6 Wayland (and X11/other desktops via `WindowStaysOnTopHint`), sized so an entire 6-sentence Bangla prompt is readable at a glance while keeping your meeting visible underneath.
+A frameless, rounded, translucent **Float bar** (`Ctrl+Shift+F`) that stays on top of active call windows on KDE Plasma 6 Wayland, X11, and Windows (`WindowStaysOnTopHint`), sized so an entire 6-sentence Bangla prompt is readable at a glance while keeping your meeting visible underneath.
 
 <p align="center">
   <img src="docs/preview-float.png" alt="Tele-P rounded translucent floating bar over a group call" width="100%" />
@@ -45,7 +45,7 @@ A frameless, rounded, translucent **Float bar** (`Ctrl+Shift+F`) that stays on t
 
 ## Key Features
 
-- **System-output-only capture**: Records from your active `.monitor` device (what *other* speakers say on the call) — never your microphone.
+- **Cross-platform system audio capture**: Records exclusively from your active output device (what *other* speakers say on the call) — **PipeWire/PulseAudio `.monitor`** on Linux and **native WASAPI loopback** (`PyAudioWPatch`) on Windows — never your microphone.
 - **Low-latency Bangla cues**: Streams `16 kHz` mono `s16le` PCM in `40 ms` (`1280`-byte) chunks to Gemini Live (`gemini-3.1-flash-live-preview`) with `400 ms` VAD silence detection and an idle silence gate (`1.2 s` hang time) to save quota.
 - **Natural spoken Bangla structure**: Every cue card delivers:
   - **রিঅ্যাকশন** — a short, expressive reaction to jump in smoothly
@@ -64,16 +64,16 @@ A frameless, rounded, translucent **Float bar** (`Ctrl+Shift+F`) that stays on t
 
 ```mermaid
 flowchart LR
-    A["Call Audio Output\n(PipeWire / PulseAudio .monitor)"] -->|"parec 16 kHz s16le\n40 ms / 1280 B chunks"| B["Idle Silence Gate\n& SessionController"]
+    A["Call Audio Output\n(Linux .monitor / Windows WASAPI)"] -->|"40 ms / 1280 B\n16 kHz mono s16le PCM"| B["Idle Silence Gate\n& SessionController"]
     B -->|"WebSocket stream\n(v1beta async client)"| C["Gemini Live API\n(Multi-Key x Model Failover)"]
     C -->|"Output transcription\n+ Bangla cue parser"| D["Tele-P PyQt6 GUI\n(Normal / Pinned / Float)"]
     D -.->|"Space / Pause / SIGUSR1\n(audio_stream_end)"| B
 ```
 
-1. **Device discovery (`copilot.py`)**: Detects the default output sink via `pactl get-default-sink` and appends `.monitor` (also selectable from the sidebar dropdown).
-2. **Streaming engine (`copilot.py`)**: Spawns `parec` asynchronously, filters digital silence after `1.2 s` to preserve free-tier quota, and streams speech chunks to Gemini Live `v1beta`. If a model rejects `TEXT`-only output, it falls back automatically to `AUDIO` + `output_audio_transcription`.
+1. **Device discovery (`copilot.py`)**: On Linux, queries `pactl get-default-sink` and appends `.monitor`. On Windows, enumerates **WASAPI loopback** endpoints via `PyAudioWPatch` (no VB-Cable needed).
+2. **Streaming engine (`copilot.py`)**: Spawns `parec` on Linux or a non-blocking `PyAudioWPatch` callback stream on Windows (with a stateful little-endian resampler converting `44.1/48/96 kHz` multi-channel loopback to `16 kHz` mono `s16le`), filters silence after `1.2 s` to preserve quota, and streams speech to Gemini Live `v1beta`. If a model rejects `TEXT`-only output, it falls back automatically to `AUDIO` + `output_audio_transcription`.
 3. **Cue parsing & failover**: Parses labeled sections (`রিঅ্যাকশন`, `পয়েন্ট`, `প্রশ্ন`) even when bullet formatting varies, rotates through backup keys and models on quota errors, and reconnects cleanly on transient socket drops.
-4. **Desktop UI (`gui.py`)**: Displays cues inside `CueCard` widgets with bundled `Hind Siliguri` & `Inter` fonts, controls native `keepAbove` and top-center geometry on KDE Plasma 6 Wayland via official KWin D-Bus scripting (`qdbus6 org.kde.KWin /Scripting`), and handles global pause via `SIGUSR1` ([toggle-pause.sh](toggle-pause.sh)).
+4. **Desktop UI (`gui.py`)**: Displays cues inside `CueCard` widgets with bundled `Hind Siliguri` & `Inter` fonts, loads `.env` automatically regardless of launcher, controls native `keepAbove` and top-center geometry on KDE Plasma 6 Wayland via `qdbus6 org.kde.KWin /Scripting` (or `WindowStaysOnTopHint` on Windows/X11), and handles Linux global pause via `SIGUSR1` ([toggle-pause.sh](toggle-pause.sh)).
 
 ---
 
@@ -82,7 +82,7 @@ flowchart LR
 ### Prerequisites
 - **Python 3.10+** (tested on Python 3.14)
 - A **Google AI Studio** API key (`GEMINI_API_KEY`) — optional backup key(s) supported for uninterrupted calls
-- **Linux** with PipeWire or PulseAudio (`pactl` and `parec`) for native live call capture
+- **Linux** (PipeWire or PulseAudio with `pactl` and `parec`) **or Windows 10/11** (native WASAPI loopback via `PyAudioWPatch`, installed automatically from `requirements.txt`)
 
 ---
 
@@ -139,31 +139,36 @@ Headless terminal mode:
 
 ---
 
-### Windows
+### Windows 10 / 11 (Native WASAPI Loopback)
 
-> **Audio capture note**: The live audio capture backend in [copilot.py](copilot.py) currently relies on Linux's `pactl` / `parec` (PipeWire/PulseAudio compatibility tools). Native Windows WASAPI loopback capture is not yet built in.
+No virtual audio cable (VB-Cable) or WSL2 is required — `requirements.txt` automatically installs `PyAudioWPatch` on Windows to capture your default speakers/headphones via **WASAPI loopback**.
 
-#### Option A — WSL2 + WSLg (Full live audio pipeline)
-1. Install WSL2 with Ubuntu (Windows 11 includes **WSLg** audio & GUI forwarding):
-   ```powershell
-   wsl --install -d Ubuntu
-   ```
-2. Inside the WSL2 terminal, follow the **Linux (Debian / Ubuntu)** instructions above.
-
-#### Option B — Native Windows (Install GUI & dependencies)
+#### 1. Clone & set up virtual environment (PowerShell)
 ```powershell
 git clone https://github.com/Arko23/Tele-P.git
 cd Tele-P
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+```
+
+#### 2. Configure your API key
+```powershell
 Copy-Item .env.example .env
 ```
-Add your `GEMINI_API_KEY` to `.env`, then launch the GUI:
-```powershell
-python gui.py
-```
-*(In native Windows mode, the UI, splash screen, themes, and Float bar run natively, while live audio capture requires implementing a WASAPI loopback backend in `copilot.py` or running inside WSL2.)*
+Open `.env` in Notepad and set your real `GEMINI_API_KEY` (and optional `GEMINI_API_KEY_BACKUP`). `Tele-P` loads `.env` automatically on Windows and Linux.
+
+#### 3. Launch Tele-P
+- **GUI (no console window)**: double-click `run.bat`, or run:
+  ```powershell
+  .\run.ps1
+  ```
+- **Terminal / CLI mode**:
+  ```powershell
+  .\run.bat --cli
+  ```
+
+*(Quick Windows audio diagnostic)*: To verify WASAPI loopback devices are visible, run `.\.venv\Scripts\python.exe -m pyaudiowpatch`. *(Note: the global `SIGUSR1` script `toggle-pause.sh` is Linux/KDE-only; in-window `Space` and `Pause` keys work natively on both Windows and Linux.)*
 
 ---
 
@@ -225,10 +230,12 @@ Tele-P tries every configured API key on each model before stepping down to the 
 │   ├── HindSiliguri-*.ttf  # Bundled Bangla fonts (400/500/600)
 │   ├── Inter-400-600-latin.ttf
 │   └── OFL-NOTICE.txt      # SIL OFL 1.1 license notice
-├── copilot.py              # PipeWire capture + Gemini Live engine
+├── copilot.py              # PipeWire / WASAPI capture + Gemini Live engine
 ├── gui.py                  # PyQt6 UI, splash screen, Float bar
 ├── run.sh                  # Linux launcher (GUI / --cli)
-├── toggle-pause.sh         # Global SIGUSR1 pause toggle helper
+├── run.bat                 # Windows double-click launcher (GUI / --cli)
+├── run.ps1                 # Windows PowerShell launcher (GUI / --cli)
+├── toggle-pause.sh         # Global SIGUSR1 pause toggle helper (Linux/KDE)
 ├── requirements.txt        # Python dependencies
 ├── .env.example            # Safe template for API keys
 └── .gitignore              # Secret & runtime exclusions

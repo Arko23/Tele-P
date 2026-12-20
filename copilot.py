@@ -31,6 +31,47 @@ FALLBACK_MODELS: tuple[str, ...] = (
 )
 _KNOWN_AUDIO_ONLY_MODELS: frozenset[str] = frozenset(FALLBACK_MODELS)
 
+def _is_windows() -> bool:
+    return sys.platform == "win32"
+
+
+def _load_local_dotenv() -> None:
+    """Load key=value pairs from sibling .env without overriding already-set environment vars."""
+    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if not os.path.isfile(env_path):
+        return
+    with suppress(OSError):
+        with open(env_path, "r", encoding="utf-8") as fh:
+            for raw_line in fh:
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("export "):
+                    line = line[7:].strip()
+                if "=" not in line:
+                    continue
+                key, val = line.split("=", 1)
+                key = key.strip()
+                val = val.strip()
+                if not key:
+                    continue
+                if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                    val = val[1:-1]
+                os.environ.setdefault(key, val)
+
+
+def _import_pyaudiowpatch():
+    try:
+        import pyaudiowpatch  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise RuntimeError(
+            "Missing required Windows loopback audio package 'PyAudioWPatch'. "
+            "Install it with: pip install PyAudioWPatch"
+        ) from exc
+    return pyaudiowpatch
+
+
+_load_local_dotenv()
 MODEL = os.environ.get("GEMINI_LIVE_MODEL", DEFAULT_MODEL)
 API_VERSION = "v1beta"
 
@@ -87,7 +128,8 @@ class _TransientDisconnect(Exception):
 
 
 def load_api_keys() -> list[tuple[str, str]]:
-    """Load primary and optional backup Gemini API keys from environment variables."""
+    """Load primary and optional backup Gemini API keys from environment variables or local .env."""
+    _load_local_dotenv()
     keys: list[tuple[str, str]] = []
     seen: set[str] = set()
     for env_name in ("GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "GEMINI_API_KEY_2"):
@@ -291,8 +333,137 @@ class TurnPrinter:
         self.ended_with_newline = True
 
 
+class _PcmResampler:
+    """Stateful little-endian s16le downmixer + linear resampler to 16kHz mono."""
+
+    def __init__(self, src_rate: int, src_channels: int, dst_rate: int = SAMPLE_RATE) -> None:
+        self._src_rate = max(1, int(src_rate))
+        self._src_channels = max(1, int(src_channels))
+        self._dst_rate = max(1, int(dst_rate))
+        self._step = self._src_rate / float(self._dst_rate)
+        self._pos = 0.0
+        self._carry_last: float | None = None
+
+    def convert(self, data: bytes) -> bytes:
+        if not data:
+            return b""
+        if self._src_rate == self._dst_rate and self._src_channels == 1:
+            return data
+
+        frame_bytes = self._src_channels * BYTES_PER_SAMPLE
+        usable = (len(data) // frame_bytes) * frame_bytes
+        if usable == 0:
+            return b""
+
+        samples = array.array("h")
+        samples.frombytes(data[:usable])
+        if sys.byteorder != "little":
+            samples.byteswap()
+
+        ch = self._src_channels
+        if ch == 1:
+            mono = [float(s) for s in samples]
+        elif ch == 2:
+            inv = 0.5
+            mono = [(samples[i] + samples[i + 1]) * inv for i in range(0, len(samples), 2)]
+        else:
+            inv = 1.0 / ch
+            mono = [
+                sum(samples[i : i + ch]) * inv for i in range(0, len(samples), ch)
+            ]
+
+        if not mono:
+            return b""
+
+        if self._src_rate == self._dst_rate:
+            out = array.array(
+                "h", (max(-32768, min(32767, int(round(v)))) for v in mono)
+            )
+            if sys.byteorder != "little":
+                out.byteswap()
+            return out.tobytes()
+
+        # Prepend previous tail sample so interpolation stays continuous across buffers.
+        if self._carry_last is not None:
+            buf = [self._carry_last]
+            buf.extend(mono)
+            offset = 1.0
+        else:
+            buf = mono
+            offset = 0.0
+
+        pos = self._pos + offset
+        max_pos = len(buf) - 1
+        out_samples: list[int] = []
+        step = self._step
+        while pos < max_pos:
+            idx = int(pos)
+            frac = pos - idx
+            val = buf[idx] + (buf[idx + 1] - buf[idx]) * frac
+            out_samples.append(max(-32768, min(32767, int(round(val)))))
+            pos += step
+
+        # Next buffer prepends old buf[-1] at index 0, so new index 1 maps to old len(buf).
+        self._pos = pos - len(buf)
+        self._carry_last = buf[-1]
+
+        out = array.array("h", out_samples)
+        if sys.byteorder != "little":
+            out.byteswap()
+        return out.tobytes()
+
+
+def _list_wasapi_loopback_sources() -> list[MonitorSource]:
+    pyaudio = _import_pyaudiowpatch()
+    pa = pyaudio.PyAudio()
+    try:
+        default_idx: int | None = None
+        with suppress(OSError):
+            default_lb = pa.get_default_wasapi_loopback()
+            if default_lb and "index" in default_lb:
+                default_idx = int(default_lb["index"])
+
+        monitors: list[MonitorSource] = []
+        for dev in pa.get_loopback_device_info_generator():
+            idx = int(dev["index"])
+            name = str(dev.get("name") or f"WASAPI Loopback {idx}").strip()
+            monitors.append(
+                MonitorSource(
+                    name=f"wasapi:{idx}",
+                    description=name,
+                    is_default=(default_idx is not None and idx == default_idx),
+                )
+            )
+        monitors.sort(key=lambda src: (not src.is_default, src.description.lower()))
+        return monitors
+    finally:
+        with suppress(Exception):
+            pa.terminate()
+
+
+def _detect_wasapi_loopback_source() -> str:
+    pyaudio = _import_pyaudiowpatch()
+    pa = pyaudio.PyAudio()
+    try:
+        try:
+            default_lb = pa.get_default_wasapi_loopback()
+        except OSError as exc:
+            raise RuntimeError(
+                f"No active Windows WASAPI loopback output device found: {exc}"
+            ) from exc
+        if not default_lb or "index" not in default_lb:
+            raise RuntimeError("No active Windows WASAPI loopback output device found.")
+        return f"wasapi:{int(default_lb['index'])}"
+    finally:
+        with suppress(Exception):
+            pa.terminate()
+
+
 def list_monitor_sources() -> list[MonitorSource]:
-    """Return available PipeWire/PulseAudio .monitor sources, with the default sink first."""
+    """Return available system-output monitor/loopback sources, with the default first."""
+    if _is_windows():
+        return _list_wasapi_loopback_sources()
+
     missing = [tool for tool in ("pactl", "parec") if shutil.which(tool) is None]
     if missing:
         raise RuntimeError(
@@ -365,7 +536,10 @@ def list_monitor_sources() -> list[MonitorSource]:
 
 
 def detect_monitor_source() -> str:
-    """Detect the active PipeWire/PulseAudio default output sink and return its .monitor source."""
+    """Detect the active default system output sink and return its monitor/loopback identifier."""
+    if _is_windows():
+        return _detect_wasapi_loopback_source()
+
     missing = [tool for tool in ("pactl", "parec") if shutil.which(tool) is None]
     if missing:
         raise RuntimeError(
@@ -589,49 +763,116 @@ async def start_parec(monitor_source: str) -> asyncio.subprocess.Process:
     )
 
 
-async def stream_audio_chunks(
-    proc: asyncio.subprocess.Process,
+class _WasapiLoopbackCapture:
+    """Non-blocking Windows WASAPI loopback capture emitting exact 40ms / 1280B 16kHz mono PCM."""
+
+    def __init__(self, monitor_source: str, loop: asyncio.AbstractEventLoop) -> None:
+        if not monitor_source.startswith("wasapi:"):
+            raise RuntimeError(f"Invalid Windows loopback source '{monitor_source}'.")
+        try:
+            dev_index = int(monitor_source.split(":", 1)[1])
+        except ValueError as exc:
+            raise RuntimeError(f"Invalid Windows loopback index in '{monitor_source}'.") from exc
+
+        pyaudio = _import_pyaudiowpatch()
+        self._pyaudio = pyaudio
+        self._loop = loop
+        self._queue: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=125)
+        self._pending = bytearray()
+        self._closed = False
+        self._error: str | None = None
+        self._pa = pyaudio.PyAudio()
+        self._stream = None
+
+        try:
+            dev = self._pa.get_device_info_by_index(dev_index)
+            channels = max(1, int(dev.get("maxInputChannels") or dev.get("maxOutputChannels") or 2))
+            rate = max(8000, int(round(float(dev.get("defaultSampleRate") or 48000))))
+            self._resampler = _PcmResampler(rate, channels, SAMPLE_RATE)
+            frames_per_buf = max(128, int(round(rate * CHUNK_MS / 1000.0)))
+
+            def _enqueue(chunk: bytes) -> None:
+                if self._closed:
+                    return
+                if self._queue.full():
+                    with suppress(asyncio.QueueEmpty):
+                        self._queue.get_nowait()
+                with suppress(asyncio.QueueFull):
+                    self._queue.put_nowait(chunk)
+
+            def _on_audio(in_data: bytes, _frame_count: int, _time_info: object, _status: int):
+                if self._closed:
+                    return (None, pyaudio.paComplete)
+                try:
+                    pcm16 = self._resampler.convert(in_data)
+                    if pcm16:
+                        self._pending.extend(pcm16)
+                        while len(self._pending) >= CHUNK_BYTES:
+                            out_chunk = bytes(self._pending[:CHUNK_BYTES])
+                            del self._pending[:CHUNK_BYTES]
+                            with suppress(RuntimeError):
+                                self._loop.call_soon_threadsafe(_enqueue, out_chunk)
+                except Exception as exc:
+                    self._error = str(exc)
+                    with suppress(RuntimeError):
+                        self._loop.call_soon_threadsafe(_enqueue, b"")
+                    return (None, pyaudio.paAbort)
+                return (None, pyaudio.paContinue)
+
+            self._stream = self._pa.open(
+                format=pyaudio.paInt16,
+                channels=channels,
+                rate=rate,
+                input=True,
+                input_device_index=dev_index,
+                frames_per_buffer=frames_per_buf,
+                stream_callback=_on_audio,
+            )
+            self._stream.start_stream()
+        except Exception as exc:
+            self.close()
+            raise RuntimeError(f"Failed to open Windows WASAPI loopback device: {exc}") from exc
+
+    async def read_chunk(self) -> bytes:
+        chunk = await self._queue.get()
+        if chunk is None or (chunk == b"" and self._error):
+            raise RuntimeError(f"WASAPI loopback stopped unexpectedly: {self._error or 'closed'}")
+        return chunk
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        if self._stream is not None:
+            with suppress(Exception):
+                self._stream.stop_stream()
+            with suppress(Exception):
+                self._stream.close()
+            self._stream = None
+        if self._pa is not None:
+            with suppress(Exception):
+                self._pa.terminate()
+            self._pa = None
+
+
+async def _stream_pcm_chunks(
+    read_chunk: Callable[[], object],
     session: object,
     stop_event: asyncio.Event,
     callbacks: SessionCallbacks | None = None,
     controller: SessionController | None = None,
     send_lock: asyncio.Lock | None = None,
 ) -> None:
-    """Read exact low-latency (40ms / 1280-byte) PCM chunks from parec and stream to Gemini Live."""
-    assert proc.stdout is not None
+    """Shared pause-drain, audio meter, silence gate, and Gemini Live streaming loop."""
     chunk_idx = 0
     silent_chunks = SILENCE_HANG_CHUNKS + 1  # Start gated until real sound arrives.
     while not stop_event.is_set():
-        try:
-            chunk = await proc.stdout.readexactly(CHUNK_BYTES)
-        except asyncio.IncompleteReadError as exc:
-            if stop_event.is_set():
-                return
-            stderr_text = ""
-            if proc.stderr is not None:
-                with suppress(Exception):
-                    stderr_bytes = await asyncio.wait_for(proc.stderr.read(), timeout=0.5)
-                    stderr_text = stderr_bytes.decode("utf-8", errors="replace").strip()
-            rc = await proc.wait()
-            if exc.partial and not (controller and controller.paused):
-                with suppress(Exception):
-                    if send_lock is not None:
-                        async with send_lock:
-                            await session.send_realtime_input(
-                                audio=types.Blob(data=exc.partial, mime_type=AUDIO_MIME_TYPE)
-                            )
-                    else:
-                        await session.send_realtime_input(
-                            audio=types.Blob(data=exc.partial, mime_type=AUDIO_MIME_TYPE)
-                        )
-            raise RuntimeError(
-                f"parec exited unexpectedly (code {rc})"
-                + (f": {stderr_text}" if stderr_text else "")
-            ) from exc
-
+        chunk = await read_chunk()  # type: ignore[misc]
+        if not chunk:
+            continue
         chunk_idx += 1
 
-        # Keep draining parec while paused so PipeWire never buffers stale audio,
+        # Keep draining while paused so audio buffers never go stale,
         # but do not forward chunks to Gemini until the user resumes listening.
         if controller is not None and controller.paused:
             silent_chunks = SILENCE_HANG_CHUNKS + 1
@@ -664,6 +905,55 @@ async def stream_audio_chunks(
             await session.send_realtime_input(
                 audio=types.Blob(data=chunk, mime_type=AUDIO_MIME_TYPE)
             )
+
+
+async def stream_audio_chunks(
+    proc: asyncio.subprocess.Process,
+    session: object,
+    stop_event: asyncio.Event,
+    callbacks: SessionCallbacks | None = None,
+    controller: SessionController | None = None,
+    send_lock: asyncio.Lock | None = None,
+) -> None:
+    """Read exact low-latency (40ms / 1280-byte) PCM chunks from parec and stream to Gemini Live."""
+    assert proc.stdout is not None
+
+    async def _read_parec() -> bytes:
+        try:
+            return await proc.stdout.readexactly(CHUNK_BYTES)
+        except asyncio.IncompleteReadError as exc:
+            if stop_event.is_set():
+                return b""
+            stderr_text = ""
+            if proc.stderr is not None:
+                with suppress(Exception):
+                    stderr_bytes = await asyncio.wait_for(proc.stderr.read(), timeout=0.5)
+                    stderr_text = stderr_bytes.decode("utf-8", errors="replace").strip()
+            rc = await proc.wait()
+            if exc.partial and not (controller and controller.paused):
+                with suppress(Exception):
+                    if send_lock is not None:
+                        async with send_lock:
+                            await session.send_realtime_input(
+                                audio=types.Blob(data=exc.partial, mime_type=AUDIO_MIME_TYPE)
+                            )
+                    else:
+                        await session.send_realtime_input(
+                            audio=types.Blob(data=exc.partial, mime_type=AUDIO_MIME_TYPE)
+                        )
+            raise RuntimeError(
+                f"parec exited unexpectedly (code {rc})"
+                + (f": {stderr_text}" if stderr_text else "")
+            ) from exc
+
+    await _stream_pcm_chunks(
+        _read_parec,
+        session,
+        stop_event,
+        callbacks=callbacks,
+        controller=controller,
+        send_lock=send_lock,
+    )
 
 
 async def handle_session_controls(
@@ -858,6 +1148,7 @@ async def run_live_session(
         )
 
     proc: asyncio.subprocess.Process | None = None
+    wasapi_capture: _WasapiLoopbackCapture | None = None
     printer = TurnPrinter()
     send_lock = asyncio.Lock()
 
@@ -883,18 +1174,32 @@ async def run_live_session(
                 )
                 print(DIVIDER, flush=True)
 
-            proc = await start_parec(monitor_source)
-            sender_task = asyncio.create_task(
-                stream_audio_chunks(
-                    proc,
-                    session,
-                    stop_event,
-                    callbacks=callbacks,
-                    controller=controller,
-                    send_lock=send_lock,
-                ),
-                name="parec-audio-sender",
-            )
+            if _is_windows() or monitor_source.startswith("wasapi:"):
+                wasapi_capture = _WasapiLoopbackCapture(monitor_source, asyncio.get_running_loop())
+                sender_task = asyncio.create_task(
+                    _stream_pcm_chunks(
+                        wasapi_capture.read_chunk,
+                        session,
+                        stop_event,
+                        callbacks=callbacks,
+                        controller=controller,
+                        send_lock=send_lock,
+                    ),
+                    name="wasapi-audio-sender",
+                )
+            else:
+                proc = await start_parec(monitor_source)
+                sender_task = asyncio.create_task(
+                    stream_audio_chunks(
+                        proc,
+                        session,
+                        stop_event,
+                        callbacks=callbacks,
+                        controller=controller,
+                        send_lock=send_lock,
+                    ),
+                    name="parec-audio-sender",
+                )
             receiver_task = asyncio.create_task(
                 receive_cues(
                     session,
@@ -983,6 +1288,8 @@ async def run_live_session(
             controller.active_turn_streaming = False
         if callbacks and callbacks.on_audio_level is not None:
             callbacks.on_audio_level(0.0)
+        if wasapi_capture is not None:
+            wasapi_capture.close()
         await terminate_subprocess(proc)
 
 
@@ -1164,8 +1471,8 @@ async def run() -> int:
     if not api_keys:
         print(
             "Error: GEMINI_API_KEY is not set.\n"
-            "Export it in your shell or add it to ~/Projects/babel-copilot/.env:\n"
-            '  export GEMINI_API_KEY="your-api-key-here"',
+            "Export it in your shell or add it to a local .env file in the Tele-P folder:\n"
+            "  GEMINI_API_KEY=your-api-key-here",
             file=sys.stderr,
         )
         return 1
@@ -1219,6 +1526,10 @@ async def run() -> int:
 
 
 def main() -> None:
+    # Ensure Bangla output never triggers UnicodeEncodeError on Windows consoles.
+    for stream in (sys.stdout, sys.stderr):
+        with suppress(Exception):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     try:
         exit_code = asyncio.run(run())
     except KeyboardInterrupt:
