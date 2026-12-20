@@ -203,6 +203,9 @@ Each model cycles through every configured API key before moving to the next mod
 | Float top-center overlay | `Ctrl+Shift+F` or sidebar **Float bar** toggle |
 | Lock / unlock click-through | Lock icon, `Ctrl+Shift+L`, or tray **Unlock Float bar** |
 | Float opacity (`40%–100%`) | Slider in Float header |
+| Hide on share | Sidebar toggle (`Win10 2004+/11` capture exclusion; see table below) |
+| Panic Hide / Show | `Ctrl+Shift+H`, tray menu, or `kill -USR2 "$(cat "$XDG_RUNTIME_DIR/tele-p.pid")"` (Linux) |
+| Companion Phone view *(Beta)* | Sidebar toggle (off by default; read-only local Wi-Fi link) |
 | Call countdown timer | Click `07:00` chip (`5 / 7 / 10 / 15 / 30 min`) |
 | Reading guide highlight | Sidebar toggle; click point text while paused to advance |
 | Light / Dark theme | `Ctrl+Shift+D` or rounded Sun / Moon pill |
@@ -216,7 +219,14 @@ Each model cycles through every configured API key before moving to the next mod
 
 - **No committed secrets**: `.gitignore` excludes `.env`, `.env.*` (keeping `.env.example`), `*.key`, `*.pem`, `settings.json`, `*.pid`, `dist/`, `build/`, `AppDir/`, and `*.AppImage`.
 - **Zero call history**: Cues, bridge cards, and audio buffers live only in memory and are discarded on clear or exit.
-- **Strict preferences file**: `~/.config/tele-p/settings.json` (Linux) or `%APPDATA%\Tele-P\settings.json` (Windows) stores allowlisted UI preferences only, with `0o600` POSIX permissions, `64 KB` size limit, and `O_NOFOLLOW` protection.
+- **Screen-share privacy**:
+  | Protection | Windows 10 (2004+) / 11 | Linux (Wayland / X11) |
+  | :--- | :--- | :--- |
+  | **Hide on share** | Native `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` on both main window and Float unlock pill. Re-applied automatically across mode and lock changes. | OS compositors do not let an app exclude a visible window from full-desktop screencasts; share a single **Window/Tab** instead. |
+  | **Panic Hide** | `Ctrl+Shift+H` or tray menu hides both Tele-P and the Float unlock pill immediately (not registered globally so browser History shortcut stays intact). | `Ctrl+Shift+H`, tray menu, or async-signal-safe `SIGUSR2` (bind to a KDE shortcut for global panic hide). |
+  | **Phone view *(Beta)*** | Off by default. Local read-only mobile page over Wi-Fi so cues stay physically off your monitor. | Same as Windows. |
+- **Companion Phone view hardening (`companion.py`)**: Pure stdlib, zero listening sockets until toggled on, prefers port `47831` (falls back to an ephemeral port if busy), fresh per-session 144-bit token (`secrets.token_urlsafe(18)`) checked via `hmac.compare_digest` on UTF-8 bytes, `GET`-only (`405` on mutations), `403` without token, request logging suppressed so tokens never leak to stdout/logs, strict allowlist (never serves API keys, `topic`, `custom_prompt`, or `settings.json`), `CSP: default-src 'none' ...` + `nosniff` + `no-referrer` + `no-store`, and `textContent`-only DOM rendering with no call history. If a desktop firewall (`ufw`, `firewalld`, Windows Defender) drops incoming connections, allow TCP `47831` from your local Wi-Fi subnet only (e.g., `sudo ufw allow from 192.168.0.0/24 to any port 47831 proto tcp`).
+- **Strict preferences file**: `~/.config/tele-p/settings.json` (Linux) or `%APPDATA%\Tele-P\settings.json` (Windows) stores allowlisted UI preferences only (never `companion` server state), with `0o600` POSIX permissions, `64 KB` size limit, and `O_NOFOLLOW` protection.
 - **Input & rendering hygiene**: `Topic` and `Custom rules` strip control characters, neutralize double quotes, and sit inside passive framing; all rich text is passed through `html.escape()`.
 - **Key redaction**: Pre-flight checks and failover warnings scrub configured key values before display.
 
@@ -242,6 +252,7 @@ Each model cycles through every configured API key before moving to the next mod
 │   └── OFL-NOTICE.txt      # SIL OFL 1.1 license notice
 ├── packaging/
 │   └── tele-p.spec         # PyInstaller spec with secret-exclusion filter
+├── companion.py            # Off-by-default, token-gated read-only phone SSE server
 ├── copilot.py              # PipeWire / WASAPI capture, Gemini Live, modes, radar, bridge phrases
 ├── gui.py                  # PyQt6 UI, splash screen, Float bar, unlock pill, system tray
 ├── settings.py             # Validated non-secret preferences persistence

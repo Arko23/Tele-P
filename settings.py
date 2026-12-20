@@ -74,6 +74,7 @@ class AppSettings:
     reading_highlight: bool = True
     turn_radar: bool = True
     bridge_bar: bool = True
+    hide_from_capture: bool = False
 
     def sanitized(self) -> "AppSettings":
         theme = self.theme if self.theme in VALID_THEMES else ""
@@ -94,6 +95,9 @@ class AppSettings:
         reading_highlight = bool(self.reading_highlight)
         turn_radar = self.turn_radar if isinstance(self.turn_radar, bool) else True
         bridge_bar = self.bridge_bar if isinstance(self.bridge_bar, bool) else True
+        hide_from_capture = (
+            self.hide_from_capture if isinstance(self.hide_from_capture, bool) else False
+        )
         return AppSettings(
             theme=theme,
             base_pt=base_pt,
@@ -113,6 +117,7 @@ class AppSettings:
             reading_highlight=reading_highlight,
             turn_radar=turn_radar,
             bridge_bar=bridge_bar,
+            hide_from_capture=hide_from_capture,
         )
 
 

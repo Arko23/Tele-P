@@ -54,6 +54,7 @@ def _collect_safe_dir(subdir: str) -> list[tuple[str, str]]:
 bundled_datas = _collect_safe_dir("assets") + _collect_safe_dir("fonts")
 
 hidden_imports = [
+    "companion",
     "copilot",
     "settings",
     "google.genai",

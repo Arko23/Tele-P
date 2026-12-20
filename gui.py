@@ -59,6 +59,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+import companion
 import copilot
 import settings as app_settings
 
@@ -362,9 +363,81 @@ def _make_icon_pixmap(kind: str, color: str, size: int = 16) -> QPixmap:
         painter.drawPath(tail)
         painter.drawLine(QPointF(5.0 * s, 5.6 * s), QPointF(11.0 * s, 5.6 * s))
         painter.drawLine(QPointF(5.0 * s, 8.0 * s), QPointF(9.0 * s, 8.0 * s))
+    elif kind == "eye_off":
+        pen = QPen(qcolor, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        s = size / 16.0
+        top = QPainterPath()
+        top.moveTo(2.0 * s, 8.0 * s)
+        top.quadTo(8.0 * s, 2.8 * s, 14.0 * s, 8.0 * s)
+        top.quadTo(8.0 * s, 13.2 * s, 2.0 * s, 8.0 * s)
+        painter.drawPath(top)
+        painter.drawEllipse(QPointF(8.0 * s, 8.0 * s), 2.1 * s, 2.1 * s)
+        painter.drawLine(QPointF(3.0 * s, 13.0 * s), QPointF(13.0 * s, 3.0 * s))
+    elif kind == "phone":
+        pen = QPen(qcolor, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        s = size / 16.0
+        painter.drawRoundedRect(QRectF(4.2 * s, 2.0 * s, 7.6 * s, 12.0 * s), 1.6 * s, 1.6 * s)
+        painter.drawLine(QPointF(7.0 * s, 11.7 * s), QPointF(9.0 * s, 11.7 * s))
 
     painter.end()
     return pm
+
+
+WDA_NONE = 0x00000000
+WDA_EXCLUDEFROMCAPTURE = 0x00000011
+_MIN_WIN_EXCLUDE_BUILD = 19041
+
+
+def _apply_window_capture_exclusion(
+    hwnd: int,
+    enabled: bool,
+    *,
+    user32: object | None = None,
+    win_build: int | None = None,
+    platform_name: str | None = None,
+) -> tuple[bool, str]:
+    """Exclude or restore a window in OS screen capture (Windows 10 2004+/11 via ctypes)."""
+    plat = sys.platform if platform_name is None else platform_name
+    if plat != "win32":
+        return (
+            False,
+            "Linux Wayland/X11 cannot exclude a visible window from full-desktop capture. "
+            "Share a single Window/Tab, use Ctrl+Shift+H, or open Phone view.",
+        )
+
+    build = win_build
+    if build is None:
+        try:
+            build = int(sys.getwindowsversion().build)  # type: ignore[attr-defined]
+        except Exception:
+            build = 0
+
+    if enabled and build < _MIN_WIN_EXCLUDE_BUILD:
+        return (False, "Requires Windows 10 2004+ (build 19041+) to hide cleanly.")
+    if hwnd <= 0:
+        return (False, "Window handle not ready yet.")
+
+    try:
+        u32 = user32
+        if u32 is None:
+            import ctypes
+
+            u32 = ctypes.windll.user32  # type: ignore[attr-defined]
+            with suppress(Exception):
+                u32.SetWindowDisplayAffinity.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+                u32.SetWindowDisplayAffinity.restype = ctypes.c_int
+        affinity = WDA_EXCLUDEFROMCAPTURE if enabled else WDA_NONE
+        ok = bool(u32.SetWindowDisplayAffinity(int(hwnd), affinity))  # type: ignore[attr-defined]
+    except Exception:
+        return (False, "OS declined screen-share exclusion.")
+
+    if not ok:
+        return (False, "OS declined screen-share exclusion.")
+    return (True, "Hidden from screen share" if enabled else "Visible on screen share")
 
 
 def _kwin_available() -> bool:
@@ -3131,7 +3204,14 @@ class TelePWindow(QMainWindow):
         self._reading_highlight = self._settings.reading_highlight
         self._turn_radar = self._settings.turn_radar
         self._bridge_enabled = self._settings.bridge_bar
+        self._hide_from_capture = self._settings.hide_from_capture
+        self._capture_exclude_ok = False
+        self._capture_exclude_msg = ""
+        self._panic_hidden = False
+        self._companion: companion.CompanionServer | None = None
         self._bridge_active_idx = -1
+        self._bridge_current_label = ""
+        self._bridge_current_text = ""
         self._turn_detector = copilot.TurnTakingDetector()
         self._call_minutes = self._settings.call_minutes
         self._call_remaining_sec = self._call_minutes * 60
@@ -3183,6 +3263,11 @@ class TelePWindow(QMainWindow):
         self._bridge_hide_timer.setSingleShot(True)
         self._bridge_hide_timer.setInterval(8000)
         self._bridge_hide_timer.timeout.connect(self._hide_bridge_card)
+
+        self._phone_copy_timer = QTimer(self)
+        self._phone_copy_timer.setSingleShot(True)
+        self._phone_copy_timer.setInterval(1200)
+        self._phone_copy_timer.timeout.connect(self._restore_phone_copy_btn)
 
         self.setWindowTitle("Tele-P")
         if os.path.isfile(ICON_PATH):
@@ -3533,6 +3618,103 @@ class TelePWindow(QMainWindow):
         self._bridge_pill.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         bridge_row.addWidget(self._bridge_pill)
         nav_layout.addWidget(self._bridge_row_btn)
+
+        # Row: Hide on share (Win32 SetWindowDisplayAffinity; honest OS hint on Linux)
+        self._stealth_row_btn = QPushButton()
+        self._stealth_row_btn.setObjectName("NavRowBtn")
+        self._stealth_row_btn.setFixedHeight(36)
+        self._stealth_row_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._stealth_row_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._stealth_row_btn.setToolTip(
+            "Exclude Tele-P from screen share on Windows 10 2004+/11. "
+            "On Linux Wayland, share a single Window/Tab or press Ctrl+Shift+H."
+        )
+        self._stealth_row_btn.clicked.connect(lambda: self.toggle_hide_from_capture())
+        stealth_row = QHBoxLayout(self._stealth_row_btn)
+        stealth_row.setContentsMargins(10, 0, 10, 0)
+        stealth_row.setSpacing(10)
+        self._stealth_icon_lbl = QLabel()
+        self._stealth_icon_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        stealth_row.addWidget(self._stealth_icon_lbl)
+        self._stealth_text_lbl = QLabel("Hide on share")
+        self._stealth_text_lbl.setObjectName("NavText")
+        self._stealth_text_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        stealth_row.addWidget(self._stealth_text_lbl, 1)
+        self._stealth_pill = TogglePill()
+        self._stealth_pill.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        stealth_row.addWidget(self._stealth_pill)
+        nav_layout.addWidget(self._stealth_row_btn)
+
+        self._stealth_hint_lbl = QLabel()
+        self._stealth_hint_lbl.setObjectName("PrivacyHint")
+        self._stealth_hint_lbl.setWordWrap(True)
+        self._stealth_hint_lbl.setContentsMargins(36, 0, 8, 4)
+        self._stealth_hint_lbl.hide()
+        nav_layout.addWidget(self._stealth_hint_lbl)
+
+        # Row: Phone view (off by default; read-only local LAN companion page)
+        self._phone_row_btn = QPushButton()
+        self._phone_row_btn.setObjectName("NavRowBtn")
+        self._phone_row_btn.setFixedHeight(44)
+        self._phone_row_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._phone_row_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._phone_row_btn.setToolTip(
+            "Beta — open a read-only companion page on your phone (off by default, random session token)"
+        )
+        self._phone_row_btn.clicked.connect(lambda: self.toggle_phone_view())
+        phone_row = QHBoxLayout(self._phone_row_btn)
+        phone_row.setContentsMargins(10, 4, 10, 4)
+        phone_row.setSpacing(10)
+        self._phone_icon_lbl = QLabel()
+        self._phone_icon_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        phone_row.addWidget(self._phone_icon_lbl)
+        phone_text_col = QVBoxLayout()
+        phone_text_col.setContentsMargins(0, 0, 0, 0)
+        phone_text_col.setSpacing(0)
+        self._phone_text_lbl = QLabel("Phone view")
+        self._phone_text_lbl.setObjectName("NavText")
+        self._phone_text_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        phone_text_col.addWidget(self._phone_text_lbl)
+        self._phone_beta_lbl = QLabel("BETA")
+        self._phone_beta_lbl.setObjectName("BetaTag")
+        self._phone_beta_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        phone_text_col.addWidget(self._phone_beta_lbl)
+        phone_row.addLayout(phone_text_col, 1)
+        self._phone_pill = TogglePill()
+        self._phone_pill.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        phone_row.addWidget(self._phone_pill)
+        nav_layout.addWidget(self._phone_row_btn)
+
+        self._phone_info_wrap = QWidget()
+        self._phone_info_wrap.setObjectName("SidebarInner")
+        phone_info_col = QVBoxLayout(self._phone_info_wrap)
+        phone_info_col.setContentsMargins(2, 2, 2, 6)
+        phone_info_col.setSpacing(4)
+        phone_url_row = QHBoxLayout()
+        phone_url_row.setContentsMargins(0, 0, 0, 0)
+        phone_url_row.setSpacing(6)
+        self._phone_url_input = QLineEdit()
+        self._phone_url_input.setObjectName("PhoneUrlInput")
+        self._phone_url_input.setReadOnly(True)
+        self._phone_url_input.setFixedHeight(28)
+        self._phone_url_input.setMinimumWidth(0)
+        self._phone_url_input.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self._phone_url_input.setToolTip("Open this link on your phone on the same Wi-Fi")
+        phone_url_row.addWidget(self._phone_url_input, 1)
+        self._phone_copy_btn = QPushButton("Copy")
+        self._phone_copy_btn.setObjectName("PreflightBtn")
+        self._phone_copy_btn.setFixedSize(44, 28)
+        self._phone_copy_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._phone_copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._phone_copy_btn.clicked.connect(self._copy_phone_url)
+        phone_url_row.addWidget(self._phone_copy_btn)
+        phone_info_col.addLayout(phone_url_row)
+        self._phone_note_lbl = QLabel("Same Wi-Fi · token resets each session")
+        self._phone_note_lbl.setObjectName("PrivacyHint")
+        self._phone_note_lbl.setWordWrap(True)
+        phone_info_col.addWidget(self._phone_note_lbl)
+        self._phone_info_wrap.hide()
+        nav_layout.addWidget(self._phone_info_wrap)
 
         # Row: Clear cues
         self._clear_btn = QPushButton()
@@ -4167,6 +4349,11 @@ class TelePWindow(QMainWindow):
         self._bridge_pill.set_state(self._bridge_enabled, t["text3"], t["ink"], t["on_ink"])
         self._radar_icon_lbl.setPixmap(_make_icon_pixmap("radar", t["text2"], 16))
         self._bridge_icon_lbl.setPixmap(_make_icon_pixmap("bridge", t["text2"], 16))
+        phone_on = self._companion is not None and self._companion.is_running
+        self._stealth_pill.set_state(self._hide_from_capture, t["text3"], t["ink"], t["on_ink"])
+        self._phone_pill.set_state(phone_on, t["text3"], t["ink"], t["on_ink"])
+        self._stealth_icon_lbl.setPixmap(_make_icon_pixmap("eye_off", t["text2"], 16))
+        self._phone_icon_lbl.setPixmap(_make_icon_pixmap("phone", t["text2"], 16))
         self._radar_chip.set_theme(t)
         self._bridge_card.set_theme(t)
         self._apply_assist_metrics()
@@ -4283,6 +4470,15 @@ class TelePWindow(QMainWindow):
             QLineEdit#TopicInput:focus {{
                 border-color: {t['text3']};
             }}
+            QLineEdit#PhoneUrlInput {{
+                background-color: {t['field']};
+                color: {t['text']};
+                border: 1px solid {t['line']};
+                border-radius: 8px;
+                padding: 0px 6px;
+                font-family: '{ui}', sans-serif;
+                font-size: 11px;
+            }}
             QPushButton#PronounBtn {{
                 background-color: transparent;
                 color: {t['text2']};
@@ -4322,6 +4518,20 @@ class TelePWindow(QMainWindow):
                 color: {t['text3']};
                 font-family: '{ui}', sans-serif;
                 font-size: 11px;
+            }}
+            QLabel#PrivacyHint {{
+                background: transparent;
+                color: {t['text3']};
+                font-family: '{ui}', sans-serif;
+                font-size: 10px;
+            }}
+            QLabel#BetaTag {{
+                background: transparent;
+                color: {t['text3']};
+                font-family: '{ui}', sans-serif;
+                font-size: 9px;
+                font-weight: 600;
+                letter-spacing: 0.8px;
             }}
             QSlider#OpacitySlider::groove:horizontal {{
                 background: {t['line']};
@@ -4536,6 +4746,7 @@ class TelePWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Shift+D"), self, activated=self.toggle_theme)
         QShortcut(QKeySequence("Ctrl+Shift+F"), self, activated=lambda: self.set_floating(not self._is_floating))
         QShortcut(QKeySequence("Ctrl+Shift+L"), self, activated=lambda: self.set_float_locked(not self._float_locked))
+        QShortcut(QKeySequence("Ctrl+Shift+H"), self, activated=self.panic_toggle_visibility)
 
     def set_theme_name(self, theme_name: str, *, persist: bool = True) -> None:
         if theme_name in THEMES and theme_name != self._theme_name:
@@ -4545,6 +4756,7 @@ class TelePWindow(QMainWindow):
                 self._settings.theme = theme_name
             self._apply_theme()
             self._sync_tray_menu()
+            self._push_companion_state()
             if persist:
                 self._schedule_save_settings()
 
@@ -4600,6 +4812,7 @@ class TelePWindow(QMainWindow):
 
     def showEvent(self, event) -> None:  # type: ignore[override]
         super().showEvent(event)
+        self._sync_capture_exclusion()
         if self._splash is not None:
             self._splash.setGeometry(self._root_panel.rect())
             self._splash.raise_()
@@ -4660,10 +4873,15 @@ class TelePWindow(QMainWindow):
                     f_keys = (Qt.Key.Key_F1, Qt.Key.Key_F2, Qt.Key.Key_F3, Qt.Key.Key_F4)
                     self.show_bridge_phrase(f_keys.index(event.key()))
                 return True
-            if self._topic_input.hasFocus() or self._custom_prompt_input.hasFocus():
+            if (
+                self._topic_input.hasFocus()
+                or self._custom_prompt_input.hasFocus()
+                or self._phone_url_input.hasFocus()
+            ):
                 if event.key() == Qt.Key.Key_Escape:
                     self._topic_input.clearFocus()
                     self._custom_prompt_input.clearFocus()
+                    self._phone_url_input.clearFocus()
                     return True
                 return False
             key = event.key()
@@ -4793,6 +5011,7 @@ class TelePWindow(QMainWindow):
             self._turn_detector.reset()
             self._radar_chip.set_active(False)
         self._sync_assist_visibility()
+        self._push_companion_state()
         if self._cards:
             self._reposition_fade()
 
@@ -4882,6 +5101,7 @@ class TelePWindow(QMainWindow):
             reading_highlight=self._reading_highlight,
             turn_radar=self._turn_radar,
             bridge_bar=self._bridge_enabled,
+            hide_from_capture=self._hide_from_capture,
         )
 
     def _schedule_save_settings(self) -> None:
@@ -4931,6 +5151,7 @@ class TelePWindow(QMainWindow):
         for btn in (self._sidebar_timer_btn, self._float_timer_btn):
             btn.setText(text)
             btn.setStyleSheet(css)
+        self._push_companion_state()
 
     def _sync_slot_display(self) -> None:
         badge = _short_model_badge(self._active_slot_model, self._active_slot_key)
@@ -4976,7 +5197,10 @@ class TelePWindow(QMainWindow):
             btn.setToolTip(text)
         if 0 <= self._bridge_active_idx < len(items) and self._bridge_card.isVisible():
             _kind, label, text = items[self._bridge_active_idx]
+            self._bridge_current_label = f"{label} · F{self._bridge_active_idx + 1}"
+            self._bridge_current_text = text
             self._bridge_card.set_phrase(label, f"F{self._bridge_active_idx + 1}", text)
+            self._push_companion_state()
 
     def show_bridge_phrase(self, index: int) -> bool:
         """Display an instant offline bridge phrase (F1–F4); never calls the API or writes to disk."""
@@ -4987,15 +5211,139 @@ class TelePWindow(QMainWindow):
             return False
         _kind, label, text = items[index]
         self._bridge_active_idx = index
+        self._bridge_current_label = f"{label} · F{index + 1}"
+        self._bridge_current_text = text
         self._bridge_card.set_phrase(label, f"F{index + 1}", text)
         self._bridge_card.show()
         self._bridge_hide_timer.start()
+        self._push_companion_state()
         return True
 
     def _hide_bridge_card(self) -> None:
         self._bridge_hide_timer.stop()
+        was_shown = bool(self._bridge_current_text)
         self._bridge_active_idx = -1
+        self._bridge_current_label = ""
+        self._bridge_current_text = ""
         self._bridge_card.hide()
+        if was_shown:
+            self._push_companion_state()
+
+    def _capture_hint_text(self) -> str:
+        if sys.platform != "win32":
+            return "Wayland limit: share Window/Tab or Ctrl+Shift+H"
+        if self._capture_exclude_ok:
+            return "Hidden from capture (Win10 2004+/11)"
+        return self._capture_exclude_msg or "Requires Windows 10 2004+ (build 19041+)"
+
+    def _sync_widget_capture_exclusion(self, widget: QWidget | None) -> tuple[bool, str]:
+        if widget is None:
+            return (False, "Window handle not ready yet.")
+        if sys.platform != "win32":
+            return _apply_window_capture_exclusion(0, self._hide_from_capture)
+        if not widget.testAttribute(Qt.WidgetAttribute.WA_WState_Created) and not widget.isVisible():
+            return (False, "Window handle not ready yet.")
+        try:
+            hwnd = int(widget.winId())
+        except Exception:
+            return (False, "Window handle not ready yet.")
+        return _apply_window_capture_exclusion(hwnd, self._hide_from_capture)
+
+    def _sync_capture_exclusion(self) -> None:
+        ok, msg = self._sync_widget_capture_exclusion(self)
+        self._capture_exclude_ok = ok
+        self._capture_exclude_msg = msg
+        if self._unlock_pill is not None and self._unlock_pill.isVisible():
+            self._sync_widget_capture_exclusion(self._unlock_pill)
+        if hasattr(self, "_stealth_hint_lbl"):
+            self._stealth_hint_lbl.setText(self._capture_hint_text())
+            self._stealth_hint_lbl.setVisible(self._hide_from_capture)
+        if hasattr(self, "_stealth_row_btn"):
+            self._stealth_row_btn.setToolTip(msg)
+
+    def toggle_hide_from_capture(self, enabled: bool | None = None) -> None:
+        target = (not self._hide_from_capture) if enabled is None else bool(enabled)
+        self._hide_from_capture = target
+        self._stealth_pill.set_state(
+            target, self._theme["text3"], self._theme["ink"], self._theme["on_ink"]
+        )
+        self._sync_capture_exclusion()
+        self._schedule_save_settings()
+
+    def _build_companion_snapshot(self) -> dict[str, object]:
+        titles = list(copilot.section_titles(self._language, self._call_mode))
+        parsed = {"reaction": "", "point": "", "question": "", "raw": ""}
+        if self._cards:
+            parsed = copilot.parse_cue_sections(self._cards[-1]._raw_text)
+        secs = max(0, int(self._call_remaining_sec))
+        return {
+            "state": self._state,
+            "timer": f"{secs // 60:02d}:{secs % 60:02d}",
+            "call_mode": self._call_mode,
+            "language": self._language,
+            "titles": titles,
+            "reaction": parsed["reaction"],
+            "point": parsed["point"],
+            "question": parsed["question"],
+            "raw": parsed["raw"],
+            "radar_ready": bool(self._turn_radar and self._radar_chip.is_active),
+            "bridge_label": self._bridge_current_label,
+            "bridge_text": self._bridge_current_text,
+            "theme": self._theme_name,
+        }
+
+    def _push_companion_state(self) -> None:
+        srv = self._companion
+        if srv is not None and srv.is_running:
+            srv.update_state(self._build_companion_snapshot())
+
+    def toggle_phone_view(self, enabled: bool | None = None) -> None:
+        currently_on = self._companion is not None and self._companion.is_running
+        target = (not currently_on) if enabled is None else bool(enabled)
+        if target and not currently_on:
+            srv = companion.CompanionServer()
+            try:
+                url = srv.start(initial_state=self._build_companion_snapshot())
+            except OSError as exc:
+                self._show_error(f"Could not start Phone view: {exc}")
+                self._phone_pill.set_state(False, self._theme["text3"], self._theme["ink"], self._theme["on_ink"])
+                self._phone_info_wrap.hide()
+                return
+            self._companion = srv
+            self._phone_url_input.setText(url)
+            self._phone_url_input.setCursorPosition(0)
+            self._phone_note_lbl.setText(f"Same Wi-Fi · port {srv.port} · resets on close")
+            self._phone_note_lbl.setToolTip(
+                f"If your phone hangs loading, allow TCP port {srv.port} on your local Wi-Fi in your firewall."
+            )
+            self._phone_info_wrap.show()
+            self._phone_pill.set_state(True, self._theme["text3"], self._theme["ink"], self._theme["on_ink"])
+        elif not target:
+            self._stop_phone_view()
+
+    def _stop_phone_view(self) -> None:
+        self._phone_copy_timer.stop()
+        srv = self._companion
+        self._companion = None
+        if srv is not None:
+            srv.stop()
+        if hasattr(self, "_phone_url_input"):
+            self._phone_url_input.clear()
+        if hasattr(self, "_phone_info_wrap"):
+            self._phone_info_wrap.hide()
+        if hasattr(self, "_phone_pill"):
+            self._phone_pill.set_state(False, self._theme["text3"], self._theme["ink"], self._theme["on_ink"])
+
+    def _copy_phone_url(self) -> None:
+        url = self._phone_url_input.text().strip()
+        clipboard = QApplication.clipboard()
+        if clipboard is not None and url:
+            clipboard.setText(url)
+            self._phone_copy_btn.setText("Done")
+            self._phone_copy_timer.start()
+
+    def _restore_phone_copy_btn(self) -> None:
+        self._phone_copy_btn.setText("Copy")
 
     def _toggle_turn_radar(self) -> None:
         self._turn_radar = not self._turn_radar
@@ -5006,6 +5354,7 @@ class TelePWindow(QMainWindow):
             self._turn_detector.reset()
             self._radar_chip.set_active(False)
         self._sync_assist_visibility()
+        self._push_companion_state()
         self._schedule_save_settings()
 
     def _toggle_bridge_bar(self) -> None:
@@ -5106,6 +5455,7 @@ class TelePWindow(QMainWindow):
         self._sync_bridge_tooltips()
         for card in self._cards:
             card.set_call_mode(mode)
+        self._push_companion_state()
         self._schedule_save_settings()
         if self._worker is not None and self._worker.isRunning():
             self._restart_after_stop = True
@@ -5139,6 +5489,7 @@ class TelePWindow(QMainWindow):
         self._sync_tone_availability()
         for card in self._cards:
             card.set_language(lang)
+        self._push_companion_state()
         self._schedule_save_settings()
         if self._worker is not None and self._worker.isRunning():
             self._restart_after_stop = True
@@ -5231,9 +5582,11 @@ class TelePWindow(QMainWindow):
                 pill.move(gpos)
             pill.show()
             pill.raise_()
+            self._sync_widget_capture_exclusion(pill)
         elif self._unlock_pill is not None:
             self._unlock_pill.hide()
 
+        self._sync_capture_exclusion()
         if _kwin_available() and self._is_floating:
             self._kwin_timer.stop()
             self._kwin_retry_timer.stop()
@@ -5324,8 +5677,8 @@ class TelePWindow(QMainWindow):
             tray.setIcon(QIcon(ICON_PATH))
         tray.setToolTip("Tele-P — Live call teleprompter")
         menu = QMenu(self)
-        self._tray_act_show = QAction("Hide Tele-P", menu)
-        self._tray_act_show.triggered.connect(self._toggle_window_visibility)
+        self._tray_act_show = QAction("Panic Hide (Ctrl+Shift+H)", menu)
+        self._tray_act_show.triggered.connect(self.panic_toggle_visibility)
         menu.addAction(self._tray_act_show)
 
         self._tray_act_pause = QAction("Start", menu)
@@ -5363,7 +5716,9 @@ class TelePWindow(QMainWindow):
     def _sync_tray_menu(self) -> None:
         if self._tray is None:
             return
-        self._tray_act_show.setText("Hide Tele-P" if self.isVisible() else "Show Tele-P")
+        self._tray_act_show.setText(
+            "Panic Hide (Ctrl+Shift+H)" if self.isVisible() else "Show Tele-P"
+        )
         if self._state == "listening":
             self._tray_act_pause.setText("Pause")
             self._tray_act_pause.setEnabled(True)
@@ -5380,21 +5735,32 @@ class TelePWindow(QMainWindow):
         self._tray_act_unlock.setVisible(self._float_locked)
         self._tray_act_theme.setText("Light theme" if self._theme_name == "dark" else "Dark theme")
 
-    def _toggle_window_visibility(self) -> None:
+    def panic_toggle_visibility(self) -> None:
+        """Instantly hide both Tele-P and FloatUnlockPill to the tray, or restore them cleanly."""
         if self.isVisible() and not self.isMinimized():
+            self._panic_hidden = True
             if self._unlock_pill is not None:
                 self._unlock_pill.hide()
             self.hide()
         else:
-            self.showNormal()
+            self._panic_hidden = False
+            if self._is_floating:
+                self.show()
+            else:
+                self.showNormal()
             self.raise_()
             self.activateWindow()
+            self._sync_capture_exclusion()
             if self._float_locked and self._is_floating:
                 pill = self._ensure_unlock_pill()
                 pill.show()
                 pill.raise_()
+                self._sync_widget_capture_exclusion(pill)
                 self._sync_unlock_pill_position()
         self._sync_tray_menu()
+
+    def _toggle_window_visibility(self) -> None:
+        self.panic_toggle_visibility()
 
     def _refresh_monitors(self, select_default: bool = False) -> None:
         prev_source = self._source_combo.currentData() or (
@@ -5606,6 +5972,7 @@ class TelePWindow(QMainWindow):
                 self._kwin_timer.start(80)
                 self._kwin_retry_timer.start(260)
 
+            self._sync_capture_exclusion()
             self._schedule_save_settings()
         finally:
             self._in_view_mode_switch = False
@@ -5803,6 +6170,7 @@ class TelePWindow(QMainWindow):
 
         self._active_card.append_chunk(chunk)
         self._follow_bottom = True
+        self._push_companion_state()
         QTimer.singleShot(0, self._scroll_to_bottom)
 
     def _on_scroll_range_changed(self, _min: int, max_val: int) -> None:
@@ -5820,13 +6188,18 @@ class TelePWindow(QMainWindow):
 
     def _on_turn_completed(self, _interrupted: bool) -> None:
         self._active_card = None
+        self._push_companion_state()
         QTimer.singleShot(0, self._scroll_to_bottom)
 
     def _on_audio_level(self, level: float) -> None:
         self._level_meter.set_value(level)
         if self._turn_radar and self._state == "listening":
+            was_ready = self._radar_chip.is_active
             state = self._turn_detector.feed(level, time.monotonic())
-            self._radar_chip.set_active(state == "ready")
+            is_ready = state == "ready"
+            self._radar_chip.set_active(is_ready)
+            if is_ready != was_ready:
+                self._push_companion_state()
 
     def _on_worker_error(self, message: str) -> None:
         self._show_error(message)
@@ -5855,6 +6228,7 @@ class TelePWindow(QMainWindow):
         self._call_timer.stop()
         self._pacing_timer.stop()
         self._bridge_hide_timer.stop()
+        self._stop_phone_view()
         self._radar_chip.set_active(False)
         self._flush_settings()
         if self._splash is not None:
@@ -5901,15 +6275,21 @@ def main() -> None:
     window = TelePWindow(fonts=fonts)
     window.show()
 
-    # Async-signal-safe handlers: Ctrl+C quits cleanly; SIGUSR1 toggles Pause/Continue globally.
+    # Async-signal-safe handlers: Ctrl+C quits cleanly; SIGUSR1 toggles Pause/Continue; SIGUSR2 panic-hides.
     pending_toggle = [False]
+    pending_panic = [False]
 
     def _on_sigusr1(_signum: int, _frame: object) -> None:
         pending_toggle[0] = True
 
+    def _on_sigusr2(_signum: int, _frame: object) -> None:
+        pending_panic[0] = True
+
     signal.signal(signal.SIGINT, lambda *_: app.quit())
     if hasattr(signal, "SIGUSR1"):
         signal.signal(signal.SIGUSR1, _on_sigusr1)
+    if hasattr(signal, "SIGUSR2"):
+        signal.signal(signal.SIGUSR2, _on_sigusr2)
 
     sig_timer = QTimer()
     sig_timer.start(80)
@@ -5918,6 +6298,9 @@ def main() -> None:
         if pending_toggle[0]:
             pending_toggle[0] = False
             window.toggle_pause_and_cue()
+        if pending_panic[0]:
+            pending_panic[0] = False
+            window.panic_toggle_visibility()
 
     sig_timer.timeout.connect(_poll_signals)
 
