@@ -1,0 +1,29 @@
+# Secrets & local configuration (NEVER commit real API keys!)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+credentials*.json
+
+# Python virtual environment & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+dist/
+build/
+
+# Runtime / temp files
+*.pid
+*.log
+*.tmp
+tele-p-kwin-*.js
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
