@@ -12,7 +12,7 @@
 
 Tele-P (`টেলি-P` in the UI) is a desktop teleprompter for live group calls, interviews, meetings, presentations, and podcasts. It captures only what other speakers say through your system output, streams that audio to the Gemini Live API, and renders short speaking cues you can glance at in Bangla, English, or Hindi. Your microphone is never opened, and call transcripts are never written to disk.
 
-I originally built Tele-P for Babel Audio voice sessions, where three speakers talk impromptu for seven minutes at a time and blanking mid-turn breaks the flow. The same low-latency pipeline now adapts to six call formats, omitting reactions or follow-up questions whenever they do not belong in the room.
+Tele-P is built to help voice actors stay steady during live group voice sessions on impromptu topics, where losing your train of thought mid-turn breaks the flow. The same low-latency pipeline also fits interviews, team meetings, presentations, and podcasts, adapting across six call modes and skipping reactions or follow-up questions when they do not belong in the room.
 
 ---
 
