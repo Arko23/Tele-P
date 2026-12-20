@@ -107,25 +107,44 @@ THEMES: dict[str, dict[str, str]] = {
     },
 }
 
-# Exact 5x7 dot-matrix P coordinates in 36x36 viewBox (matches Tele-P_Preview.html)
-_LOGO_UNLIT_DOTS: tuple[tuple[float, float], ...] = (
-    (25.2, 7.2),
-    (14.4, 10.8), (18.0, 10.8), (21.6, 10.8),
-    (14.4, 14.4), (18.0, 14.4), (21.6, 14.4),
-    (25.2, 18.0),
-    (14.4, 21.6), (18.0, 21.6), (21.6, 21.6), (25.2, 21.6),
-    (14.4, 25.2), (18.0, 25.2), (21.6, 25.2), (25.2, 25.2),
-    (14.4, 28.8), (18.0, 28.8), (21.6, 28.8), (25.2, 28.8),
+# Exact 7x8 dot-matrix "Boom-Mic P" logo in 36x36 viewBox (reads as both 'P' and studio mic).
+_LOGO_DOT_R = 1.08
+_LOGO_COLS = 7
+_LOGO_ROWS = 8
+
+
+def _logo_pt(c: int, r: int) -> tuple[float, float]:
+    return (round(8.2 + c * (19.6 / 6.0), 2), round(6.6 + r * (22.8 / 7.0), 2))
+
+
+_LOGO_LIT_CELLS: tuple[tuple[int, int], ...] = (
+    # Red P stem / mic stand + foot + shock-mount cradle (ordered for sequential light-up)
+    (0, 7), (1, 7), (2, 7),
+    (1, 6), (1, 5), (1, 4), (1, 3), (1, 2), (1, 1), (1, 0),
+    (2, 4), (3, 4), (4, 4), (5, 3),
 )
-_LOGO_LIT_DOTS: tuple[tuple[float, float], ...] = (
-    (10.8, 7.2), (14.4, 7.2), (18.0, 7.2), (21.6, 7.2),
-    (10.8, 10.8), (25.2, 10.8),
-    (10.8, 14.4), (25.2, 14.4),
-    (10.8, 18.0), (14.4, 18.0), (18.0, 18.0), (21.6, 18.0),
-    (10.8, 21.6),
-    (10.8, 25.2),
-    (10.8, 28.8),
+_LOGO_CAPSULE_CELLS: tuple[tuple[int, int], ...] = (
+    # White rounded condenser mic capsule protruding from P stem
+    (2, 0), (3, 0), (4, 0), (5, 0),
+    (2, 1), (5, 1), (6, 1),
+    (2, 2), (5, 2), (6, 2),
+    (2, 3), (3, 3), (4, 3),
 )
+_LOGO_GRILLE_CELLS: tuple[tuple[int, int], ...] = (
+    # Soft inner condenser mesh dots (animate softly like live mic levels on splash)
+    (3, 1), (4, 1), (3, 2), (4, 2),
+)
+_LOGO_ACTIVE_SET = frozenset(_LOGO_LIT_CELLS) | frozenset(_LOGO_CAPSULE_CELLS) | frozenset(_LOGO_GRILLE_CELLS)
+
+_LOGO_UNLIT_DOTS: tuple[tuple[float, float], ...] = tuple(
+    _logo_pt(c, r)
+    for r in range(_LOGO_ROWS)
+    for c in range(_LOGO_COLS)
+    if (c, r) not in _LOGO_ACTIVE_SET
+)
+_LOGO_LIT_DOTS: tuple[tuple[float, float], ...] = tuple(_logo_pt(c, r) for c, r in _LOGO_LIT_CELLS)
+_LOGO_CAPSULE_DOTS: tuple[tuple[float, float], ...] = tuple(_logo_pt(c, r) for c, r in _LOGO_CAPSULE_CELLS)
+_LOGO_GRILLE_DOTS: tuple[tuple[float, float], ...] = tuple(_logo_pt(c, r) for c, r in _LOGO_GRILLE_CELLS)
 
 
 def get_pid_file_path() -> str:
@@ -921,61 +940,116 @@ class SplashOverlay(QWidget):
         self._waves.append((x, y, t0, speed, life, width))
 
     def _rebuild_network(self) -> None:
+        """Build calm 'Vocal Flow Streams' converging smoothly toward the centered টেলি-P logo."""
         import math
 
         w = float(self.width())
         h = float(self.height())
         if w <= 2.0 or h <= 2.0:
             return
-        rnd = _mulberry32(21)
-        dx = max(40.0, min(56.0, w / 24.0))
-        dy = dx * 0.86
-        cols = math.ceil(w / dx) + 3
-        rows = math.ceil(h / dy) + 3
+        rnd = _mulberry32(42)
+        cx = w * 0.5
+        cy = h * 0.5
+        num_streams = max(15, min(23, int(round(h / 40.0))))
+        cols = max(24, min(36, int(round(w / 42.0))))
+        sigma_x = max(180.0, w * 0.24)
+        span_y = h * 0.96
+
         nodes: list[_VeinNode] = []
         edges: list[_VeinEdge] = []
-        grid: list[list[_VeinNode]] = []
-        for j in range(rows):
+        streams: list[list[_VeinNode]] = []
+
+        def _stream_y(base_off: float, x: float, amp1: float, f1: float, ph1: float, amp2: float, f2: float, ph2: float) -> float:
+            # Gentle harmonic vocal wave that narrows subtly toward the centered logo
+            # (like incoming voices converging into one calm teleprompter focus).
+            dx = x - cx
+            pinch = 1.0 - 0.34 * math.exp(-(dx * dx) / (2.0 * sigma_x * sigma_x))
+            envelope = 0.55 + 0.45 * min(1.0, abs(dx) / (w * 0.38))
+            wave = (
+                amp1 * math.sin(x * f1 + ph1)
+                + amp2 * math.sin(x * f2 + ph2)
+            ) * envelope
+            return cy + base_off * pinch + wave
+
+        for s in range(num_streams):
+            u = (s / max(1, num_streams - 1)) * 2.0 - 1.0  # -1..+1
+            # Slightly denser clustering around the vertical midline where voice energy lives.
+            shaped = math.copysign(abs(u) ** 1.18, u)
+            base_off = shaped * (span_y * 0.5)
+            center_weight = 1.0 - abs(u) * 0.55
+
+            amp1 = (11.0 + rnd() * 14.0) * (0.6 + 0.6 * center_weight)
+            f1 = (0.0042 + rnd() * 0.0028)
+            ph1 = rnd() * math.tau + s * 0.35
+            amp2 = (3.5 + rnd() * 6.5)
+            f2 = (0.011 + rnd() * 0.006)
+            ph2 = rnd() * math.tau
+
+            # Hairline weight slightly richer on inner voice streams.
+            line_w = 0.55 + 0.52 * (center_weight ** 1.4) + rnd() * 0.14
+            grey = int(round(36.0 + (1.0 - center_weight) * 58.0 + rnd() * 18.0))
+
             row: list[_VeinNode] = []
-            x_off = dx * 0.5 if (j & 1) else 0.0
-            for i in range(cols):
-                nx = (i - 1) * dx + x_off + (rnd() - 0.5) * dx * 0.36
-                ny = (j - 1) * dy + (rnd() - 0.5) * dy * 0.36
+            x_start = -28.0
+            x_end = w + 28.0
+            step_x = (x_end - x_start) / cols
+            for i in range(cols + 1):
+                nx = x_start + i * step_x
+                ny = _stream_y(base_off, nx, amp1, f1, ph1, amp2, f2, ph2)
                 nd = _VeinNode(nx, ny)
                 row.append(nd)
                 nodes.append(nd)
-            grid.append(row)
 
-        def _link(a: _VeinNode, b: _VeinNode) -> None:
-            if rnd() < 0.07:
-                return
-            length = math.hypot(b.x - a.x, b.y - a.y)
-            if length < 1e-4:
-                return
-            mxp = (a.x + b.x) * 0.5
-            myp = (a.y + b.y) * 0.5
-            nx = -(b.y - a.y) / length
-            ny = (b.x - a.x) / length
-            o = (rnd() - 0.5) * length * 0.26
-            e = _VeinEdge(
-                a,
-                b,
-                length * 1.04,
-                mxp + nx * o,
-                myp + ny * o,
-                round(22.0 + rnd() * 60.0),
-                0.6 + rnd() * 0.5,
-            )
-            a.edges.append(e)
-            b.edges.append(e)
-            edges.append(e)
-
-        for j in range(rows):
             for i in range(cols):
-                if i < cols - 1:
-                    _link(grid[j][i], grid[j][i + 1])
-                if j < rows - 1 and ((i + j) & 1) == 0:
-                    _link(grid[j][i], grid[j + 1][i])
+                a, b = row[i], row[i + 1]
+                mx_raw = (a.x + b.x) * 0.5
+                y_mid = _stream_y(base_off, mx_raw, amp1, f1, ph1, amp2, f2, ph2)
+                # Quadratic control point that passes through the exact smooth wave midpoint.
+                qy = 2.0 * y_mid - 0.5 * (a.y + b.y)
+                length = max(1e-4, math.hypot(b.x - a.x, b.y - a.y) * 1.03)
+                e = _VeinEdge(a, b, length, mx_raw, qy, grey, line_w)
+                a.edges.append(e)
+                b.edges.append(e)
+                edges.append(e)
+            streams.append(row)
+
+        # Add sparse organic capillary cross-bridges so pulses occasionally slip between streams
+        # (never forming a boxy grid).
+        for s in range(num_streams - 1):
+            r_top = streams[s]
+            r_bot = streams[s + 1]
+            for i in range(2, cols - 2):
+                if abs((i + s) - cols * 0.5) < 2.2:
+                    continue
+                if rnd() > 0.075:
+                    continue
+                # Gentle forward-sloping vascular bifurcation spanning 2 columns (no steep crossings).
+                j = i + 2
+                if j >= cols - 1:
+                    continue
+                a, b = r_top[i], r_bot[j]
+                if len(a.edges) >= 3 or len(b.edges) >= 3:
+                    continue
+                dist = math.hypot(b.x - a.x, b.y - a.y)
+                if dist < 24.0 or dist > 160.0:
+                    continue
+                mxp = (a.x + b.x) * 0.5
+                myp = (a.y + b.y) * 0.5
+                nx_perp = -(b.y - a.y) / dist
+                ny_perp = (b.x - a.x) / dist
+                bend = (rnd() - 0.5) * dist * 0.22
+                e = _VeinEdge(
+                    a,
+                    b,
+                    dist * 1.06,
+                    mxp + nx_perp * bend,
+                    myp + ny_perp * bend,
+                    round(62.0 + rnd() * 42.0),
+                    0.50 + rnd() * 0.28,
+                )
+                a.edges.append(e)
+                b.edges.append(e)
+                edges.append(e)
 
         self._nodes = nodes
         self._edges = edges
@@ -1090,15 +1164,38 @@ class SplashOverlay(QWidget):
                 self.update()
         return super().eventFilter(watched, event)
 
+    def _hero_fade(self, x: float, y: float) -> float:
+        """Keep voice lines gracefully soft behind the centered logo, title, and Hop ON button."""
+        import math
+
+        cx = float(self.width()) * 0.5
+        cy = float(self.height()) * 0.5
+        rx = 148.0
+        ry = 162.0
+        d = math.hypot((x - cx) / rx, (y - cy) / ry)
+        if d >= 1.55:
+            return 1.0
+        if d <= 0.72:
+            return 0.0
+        u = (d - 0.72) / 0.83
+        return u * u * (3.0 - 2.0 * u)
+
     def _reveal(self, x: float, y: float, now: float) -> float:
         import math
 
-        a = 0.0
+        # Gentle breathing baseline along horizontal voice flow so the launch screen feels alive
+        # even before cursor movement, while cursor & ripple waves bring vessels into crisp focus.
+        w = max(1.0, float(self.width()))
+        h = max(1.0, float(self.height()))
+        dy_norm = abs(y - h * 0.5) / (h * 0.52)
+        dx_norm = abs(x - w * 0.5) / (w * 0.58)
+        a = max(0.0, 0.14 * (1.0 - min(1.0, dy_norm * 0.92)) * (0.65 + 0.35 * min(1.0, dx_norm)))
+
         if self._strength > 0.01:
             d = math.hypot(x - self._mx, y - self._my)
             if d < self._RV:
                 k = 1.0 - d / self._RV
-                a = (k ** 1.6) * self._strength
+                a += (k ** 1.55) * self._strength * 0.92
         for wx, wy, t0, speed, life, width in self._waves:
             age = now - t0
             if age > life:
@@ -1106,11 +1203,15 @@ class SplashOverlay(QWidget):
             dd = abs(math.hypot(x - wx, y - wy) - age * speed)
             if dd < width * 2.4:
                 a += math.exp(-(dd * dd) / (width * width)) * (1.0 - age / life) * 0.95
-        return 1.0 if a > 1.0 else a
+        a = 1.0 if a > 1.0 else a
+        return a * self._hero_fade(x, y)
 
     def _near_reveal(self, x: float, y: float, pad: float, now: float) -> bool:
         import math
 
+        h = max(1.0, float(self.height()))
+        if abs(y - h * 0.5) < h * 0.50 + pad:
+            return True
         if self._strength > 0.01 and math.hypot(x - self._mx, y - self._my) < self._RV + pad:
             return True
         for wx, wy, t0, speed, _life, width in self._waves:
@@ -1119,10 +1220,14 @@ class SplashOverlay(QWidget):
         return False
 
     def _spawn_pulse(self, edge: _VeinEdge | None) -> None:
-        if edge is None or len(self._pulses) > 170:
+        if edge is None or len(self._pulses) > 140:
             return
-        direction = 1 if self._rnd_pulse() < 0.5 else -1
-        self._pulses.append(_VeinPulse(edge, direction, self._rnd_pulse(), 120.0 + self._rnd_pulse() * 150.0))
+        cx = float(self.width()) * 0.5
+        # Flow predominantly inward toward টেলি-P (incoming voices converging into cues).
+        inward = 1 if edge.mx < cx else -1
+        direction = inward if self._rnd_pulse() < 0.88 else -inward
+        speed = 115.0 + self._rnd_pulse() * 145.0
+        self._pulses.append(_VeinPulse(edge, direction, self._rnd_pulse(), speed))
 
     @staticmethod
     def _edge_pt(e: _VeinEdge, t: float) -> tuple[float, float]:
@@ -1144,6 +1249,16 @@ class SplashOverlay(QWidget):
                     p.dead = True
                     p.t = 1.0 if up else 0.0
                     break
+                # Continue smoothly along the streamline most of the time; slip onto a branch occasionally.
+                if len(opts) > 1:
+                    cx = float(self.width()) * 0.5
+                    want_right = nd.x < cx
+                    forward = [
+                        ed for ed in opts
+                        if ((ed.b.x if ed.a is nd else ed.a.x) > nd.x) == want_right
+                    ]
+                    if forward and self._rnd_pulse() < 0.82:
+                        opts = forward
                 ne = opts[int(self._rnd_pulse() * len(opts))]
                 p.edge = ne
                 p.dir = 1 if ne.a is nd else -1
@@ -1281,11 +1396,11 @@ class SplashOverlay(QWidget):
                     painter.drawLine(p0, p1)
                 px0, py0 = px1, py1
 
-        # Junction beads
+        # Tiny junction beads only at true capillary branch points (keeps wave lines silky)
         painter.setPen(Qt.PenStyle.NoPen)
         b_col = QColor(30, 30, 30)
         for nd in self._nodes:
-            if len(nd.edges) < 2 or not self._near_reveal(nd.x, nd.y, 4.0, now):
+            if len(nd.edges) < 3 or not self._near_reveal(nd.x, nd.y, 4.0, now):
                 continue
             ra = self._reveal(nd.x, nd.y, now)
             if ra < 0.06:
@@ -1380,44 +1495,67 @@ class SplashOverlay(QWidget):
                 painter.drawRoundedRect(QRectF(0.0, 0.0, 36.0, 36.0), 10.0, 10.0)
                 painter.restore()
 
-            # 2. Unlit dots (#2A2A2A fadeIn 0.45s, delay 0.35 + i*0.014)
+            # 2. Unlit dots (#262626 fadeIn 0.45s, delay 0.30 + i*0.010)
             painter.setPen(Qt.PenStyle.NoPen)
+            base_r = _LOGO_DOT_R * 3.0
             for idx, (cx, cy) in enumerate(_LOGO_UNLIT_DOTS):
-                d_age = elapsed - (0.35 + idx * 0.014)
+                d_age = elapsed - (0.30 + idx * 0.010)
                 if d_age <= 0.0:
                     continue
                 d_op = _cubic_bezier(0.25, 0.1, 0.25, 1.0, min(1.0, d_age / 0.45))
-                painter.setBrush(QColor(42, 42, 42, int(round(d_op * 255))))
-                painter.drawEllipse(QPointF(logo_x + cx * 3.0, logo_y + cy * 3.0), 1.25 * 3.0, 1.25 * 3.0)
+                painter.setBrush(QColor(38, 38, 38, int(round(d_op * 255))))
+                painter.drawEllipse(QPointF(logo_x + cx * 3.0, logo_y + cy * 3.0), base_r, base_r)
 
-            # 3. Lit red dots (#D92D20 sequential dotOn 0.55s, delay 0.75 + i*0.070; last dot beats)
-            for idx, (cx, cy) in enumerate(_LOGO_LIT_DOTS):
-                d_age = elapsed - (0.75 + idx * 0.070)
+            def _dot_pop(delay: float) -> tuple[float, float] | None:
+                d_age = elapsed - delay
                 if d_age <= 0.0:
-                    continue
-                u = min(1.0, d_age / 0.55)
+                    return None
+                u = min(1.0, d_age / 0.50)
                 if u < 0.55:
                     sub = u / 0.55
                     e_sub = _cubic_bezier(0.2, 0.9, 0.3, 1.4, sub)
-                    dot_op = max(0.0, min(1.0, sub))
-                    dot_sc = 0.1 + 1.6 * e_sub
-                else:
-                    sub = (u - 0.55) / 0.45
-                    dot_op = 1.0
-                    dot_sc = 1.7 - 0.7 * _cubic_bezier(0.2, 0.9, 0.3, 1.0, sub)
+                    return max(0.0, min(1.0, sub)), 0.1 + 1.55 * e_sub
+                sub = (u - 0.55) / 0.45
+                return 1.0, 1.65 - 0.65 * _cubic_bezier(0.2, 0.9, 0.3, 1.0, sub)
 
-                # Last lit dot pulses like a heartbeat (2.2s ease-in-out starting at 3.2s)
-                if idx == len(_LOGO_LIT_DOTS) - 1 and elapsed >= 3.2:
-                    phase = ((elapsed - 3.2) % 2.2) / 2.2
-                    if phase < 0.5:
-                        b_u = phase * 2.0
-                        dot_op *= 1.0 - 0.8 * (0.5 - 0.5 * math.cos(math.pi * b_u))
-                    else:
-                        b_u = (phase - 0.5) * 2.0
-                        dot_op *= 0.2 + 0.8 * (0.5 - 0.5 * math.cos(math.pi * b_u))
-
+            # 3a. Red P stand, stem & shock-mount cradle (sequential light-up; tip LED beats)
+            for idx, (cx, cy) in enumerate(_LOGO_LIT_DOTS):
+                pop = _dot_pop(0.65 + idx * 0.048)
+                if pop is None:
+                    continue
+                dot_op, dot_sc = pop
+                if idx == len(_LOGO_LIT_DOTS) - 1 and elapsed >= 2.8:
+                    phase = ((elapsed - 2.8) % 2.2) / 2.2
+                    b_u = (phase * 2.0) if phase < 0.5 else ((phase - 0.5) * 2.0)
+                    wave = 0.5 - 0.5 * math.cos(math.pi * b_u)
+                    dot_op *= (1.0 - 0.72 * wave) if phase < 0.5 else (0.28 + 0.72 * wave)
                 painter.setBrush(QColor(217, 45, 32, min(255, int(round(dot_op * 255)))))
-                rr = 1.25 * 3.0 * dot_sc
+                rr = base_r * dot_sc
+                painter.drawEllipse(QPointF(logo_x + cx * 3.0, logo_y + cy * 3.0), rr, rr)
+
+            # 3b. White condenser microphone capsule shell
+            for idx, (cx, cy) in enumerate(_LOGO_CAPSULE_DOTS):
+                pop = _dot_pop(0.95 + idx * 0.036)
+                if pop is None:
+                    continue
+                dot_op, dot_sc = pop
+                painter.setBrush(QColor(242, 242, 242, min(255, int(round(dot_op * 255)))))
+                rr = base_r * dot_sc
+                painter.drawEllipse(QPointF(logo_x + cx * 3.0, logo_y + cy * 3.0), rr, rr)
+
+            # 3c. Inner silver mic grille dots with gentle voice-level shimmer
+            for idx, (cx, cy) in enumerate(_LOGO_GRILLE_DOTS):
+                pop = _dot_pop(1.22 + idx * 0.045)
+                if pop is None:
+                    continue
+                dot_op, dot_sc = pop
+                lum = 158
+                if elapsed >= 2.0:
+                    pulse = 0.5 + 0.5 * math.sin((elapsed - 2.0) * 3.6 + idx * 1.15)
+                    lum = int(round(115 + pulse * 135))
+                    dot_sc *= 0.90 + pulse * 0.22
+                painter.setBrush(QColor(lum, lum, lum, min(255, int(round(dot_op * 255)))))
+                rr = base_r * dot_sc
                 painter.drawEllipse(QPointF(logo_x + cx * 3.0, logo_y + cy * 3.0), rr, rr)
 
             # 4. Brand title: টেলি-P (36px Hind Siliguri SemiBold, P in #D92D20; rise 0.7s @ 1.55s)
@@ -1589,13 +1727,21 @@ class DotMatrixLogo(QWidget):
             painter.drawRoundedRect(QRectF(0.5, 0.5, 35.0, 35.0), 9.5, 9.5)
 
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#2A2A2A"))
+        painter.setBrush(QColor("#262626"))
         for cx, cy in _LOGO_UNLIT_DOTS:
-            painter.drawEllipse(QPointF(cx, cy), 1.25, 1.25)
+            painter.drawEllipse(QPointF(cx, cy), _LOGO_DOT_R, _LOGO_DOT_R)
 
         painter.setBrush(QColor("#D92D20"))
         for cx, cy in _LOGO_LIT_DOTS:
-            painter.drawEllipse(QPointF(cx, cy), 1.25, 1.25)
+            painter.drawEllipse(QPointF(cx, cy), _LOGO_DOT_R, _LOGO_DOT_R)
+
+        painter.setBrush(QColor("#F2F2F2"))
+        for cx, cy in _LOGO_CAPSULE_DOTS:
+            painter.drawEllipse(QPointF(cx, cy), _LOGO_DOT_R, _LOGO_DOT_R)
+
+        painter.setBrush(QColor("#A6A6A6"))
+        for cx, cy in _LOGO_GRILLE_DOTS:
+            painter.drawEllipse(QPointF(cx, cy), _LOGO_DOT_R, _LOGO_DOT_R)
 
         painter.end()
 

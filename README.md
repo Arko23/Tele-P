@@ -19,7 +19,7 @@ I originally built Tele-P for Babel Audio voice sessions, where three speakers t
 ## Previews
 
 ### Launch screen
-Minimal launch canvas with a sequential dot-matrix **P** animation, a cursor-reactive line network, and a circular reveal into the workspace. Once the transition finishes, the animation timer and buffers are destroyed so the app uses zero idle CPU during calls.
+Animated `7×8` dot-matrix **Boom-Mic P** logo (sequential stand/stem light-up, blooming white condenser capsule, shimmering inner grille dots, and a pulsing tip LED) over converging **Vocal Flow Streams** with inward red pulse trails. Once you click **Hop ON** and the circular reveal completes, the animation timer and buffers are destroyed so the app uses zero idle CPU during calls.
 
 <p align="center">
   <img src="docs/preview-splash.png" alt="Tele-P launch screen" width="100%" />
@@ -229,7 +229,7 @@ Each model cycles through every configured API key before moving to the next mod
 ├── .github/workflows/
 │   └── build.yml           # Windows .exe and Linux AppImage CI workflow
 ├── assets/
-│   └── tele-p.svg          # Dot-matrix P brand icon
+│   └── tele-p.svg          # Dot-matrix Boom-Mic P brand icon
 ├── docs/
 │   ├── hero-banner.png     # Repository banner
 │   ├── preview-splash.png  # Launch screen preview
