@@ -54,7 +54,7 @@ Switching **Mode** updates the prompt rules, section headings, and default tone,
 
 | Mode | Defaults | Behavior |
 | :--- | :--- | :--- |
-| **Babel Audio** | Natural, `আপনি`, `07:00` | Warm reaction, 3-part talking point, and a follow-up question only when passing the mic feels natural. |
+| **Babel Audio** | Natural, `আপনি`, `07:00` | 3-artist story arc (`Open` → `My part` → `Extend`). Starts with your own story when you set a topic, adapts if someone else starts first, then extends into subtopics or feeling questions. |
 | **Interview** | Formal, `আপনি`, `30:00` | Direct answer, brief example, and takeaway (`উত্তর · বলার জন্য`). Omits cross-questions unless invited. |
 | **Zoom / Meet** | Formal, `আপনি`, `30:00` | Short acknowledgment and concise contribution. Adds a question only when clarification helps. |
 | **Presentation** | Formal, `আপনি`, `15:00` | Audience-ready talking point with smooth transitions. Omits chatty reactions and questions. |
@@ -196,6 +196,8 @@ Each model cycles through every configured API key before moving to the next mod
 | Action | Control |
 | :--- | :--- |
 | Pause & generate cues / Continue | `Space`, `Pause`, or bottom-center button |
+| Cue trigger (`Manual` / `Auto`) | Sidebar **Trigger** toggle (**Manual** default disables Gemini VAD auto-trigger so speaker pauses never interrupt you; **Auto** triggers on pauses and guesses Babel Audio story stage) |
+| Babel Audio story stage | `Open` · `My part` · `Extend` pills above bottom bar (shown in Babel Audio mode; tap active pill in **Auto** mode to return to auto-guess) |
 | Global pause (Windows) | `Pause` or `Ctrl+Alt+Space` |
 | Global pause (Linux / KDE) | `./toggle-pause.sh` (`SIGUSR1`) |
 | Refine newest cue | `1` (`Shorter`), `2` (`Warmer`), `3` (`Fresh`) or card header buttons |

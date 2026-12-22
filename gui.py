@@ -2435,6 +2435,8 @@ class CopilotWorker(QThread):
         topic: str = "",
         call_mode: str = "babel",
         custom_prompt: str = "",
+        cue_trigger: str = "manual",
+        babel_stage: str = "auto",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -2447,6 +2449,8 @@ class CopilotWorker(QThread):
         self._topic = topic
         self._call_mode = call_mode
         self._custom_prompt = custom_prompt
+        self._cue_trigger = cue_trigger
+        self._babel_stage = babel_stage
         self._loop: asyncio.AbstractEventLoop | None = None
         self._stop_event: asyncio.Event | None = None
         self._controller: copilot.SessionController | None = None
@@ -2477,6 +2481,18 @@ class CopilotWorker(QThread):
 
         with suppress(RuntimeError):
             loop.call_soon_threadsafe(_refine)
+
+    def request_babel_stage(self, stage: str) -> None:
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+
+        def _set_stage() -> None:
+            if self._controller is not None:
+                self._controller.set_babel_stage(stage)
+
+        with suppress(RuntimeError):
+            loop.call_soon_threadsafe(_set_stage)
 
     def request_stop(self) -> None:
         self._stop_requested = True
@@ -2515,7 +2531,7 @@ class CopilotWorker(QThread):
 
     async def _run_async(self) -> None:
         self._stop_event = asyncio.Event()
-        self._controller = copilot.SessionController()
+        self._controller = copilot.SessionController(babel_stage=self._babel_stage)
         if self._stop_requested:
             self._stop_event.set()
             return
@@ -2548,6 +2564,8 @@ class CopilotWorker(QThread):
                 topic=self._topic,
                 call_mode=self._call_mode,
                 custom_prompt=self._custom_prompt,
+                cue_trigger=self._cue_trigger,
+                babel_stage=self._babel_stage,
             )
         except asyncio.CancelledError:
             pass
@@ -3289,8 +3307,11 @@ class TelePWindow(QMainWindow):
         self._tone = self._settings.tone
         self._pronoun = self._settings.pronoun
         self._call_mode = self._settings.call_mode
+        self._cue_trigger = self._settings.cue_trigger
         self._custom_prompt = self._settings.custom_prompt
         self._topic = self._settings.topic
+        self._babel_stage_user_picked = False
+        self._babel_stage = self._default_babel_stage()
         self._float_opacity = self._settings.float_opacity
         self._float_locked = False
         self._reading_highlight = self._settings.reading_highlight
@@ -3963,6 +3984,40 @@ class TelePWindow(QMainWindow):
         pro_row.addWidget(self._tumi_btn)
         settings_layout.addWidget(self._pronoun_wrap)
 
+        # Trigger control (Manual = full Space/Pause control; Auto = VAD + auto stage guess)
+        self._trigger_wrap = QWidget()
+        self._trigger_wrap.setObjectName("SidebarInner")
+        trig_row = QHBoxLayout(self._trigger_wrap)
+        trig_row.setContentsMargins(0, 0, 0, 0)
+        trig_row.setSpacing(6)
+        trig_lbl = QLabel("Trigger")
+        trig_lbl.setObjectName("FieldLabel")
+        trig_lbl.setToolTip(
+            "Manual: cues generate only when you press Space/Pause (speakers can pause freely). "
+            "Auto: triggers after pauses and guesses Babel Audio story stage."
+        )
+        trig_row.addWidget(trig_lbl)
+        trig_row.addStretch(1)
+
+        self._manual_trig_btn = QPushButton("Manual")
+        self._manual_trig_btn.setCheckable(True)
+        self._manual_trig_btn.setFixedHeight(24)
+        self._manual_trig_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._manual_trig_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._manual_trig_btn.setToolTip("Full control: cues generate only when you press Space / Pause")
+        self._manual_trig_btn.clicked.connect(lambda: self._set_cue_trigger("manual"))
+        trig_row.addWidget(self._manual_trig_btn)
+
+        self._auto_trig_btn = QPushButton("Auto")
+        self._auto_trig_btn.setCheckable(True)
+        self._auto_trig_btn.setFixedHeight(24)
+        self._auto_trig_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._auto_trig_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._auto_trig_btn.setToolTip("Auto-trigger after pauses and guess Babel Audio story stage")
+        self._auto_trig_btn.clicked.connect(lambda: self._set_cue_trigger("auto"))
+        trig_row.addWidget(self._auto_trig_btn)
+        settings_layout.addWidget(self._trigger_wrap)
+
         # Output
         out_group = QVBoxLayout()
         out_group.setSpacing(4)
@@ -4352,6 +4407,35 @@ class TelePWindow(QMainWindow):
         self._bridge_card = BridgeCard(self._fonts)
         self._bridge_card.dismissed.connect(self._hide_bridge_card)
         assist_col.addWidget(self._bridge_card)
+
+        # Babel Audio 3-speaker story stage pills (Open · My part · Extend)
+        self._babel_stage_wrap = QWidget()
+        self._babel_stage_wrap.setObjectName("MainArea")
+        stage_row = QHBoxLayout(self._babel_stage_wrap)
+        stage_row.setContentsMargins(0, 0, 0, 0)
+        stage_row.setSpacing(6)
+        self._babel_stage_lbl = QLabel("Stage")
+        self._babel_stage_lbl.setObjectName("FieldLabel")
+        stage_row.addWidget(self._babel_stage_lbl)
+        self._stage_btns: dict[str, QPushButton] = {}
+        for st_key, st_label, st_tip in copilot.BABEL_STAGES:
+            sb = QPushButton(st_label)
+            sb.setCheckable(True)
+            sb.setFixedHeight(24)
+            sb.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            sb.setCursor(Qt.CursorShape.PointingHandCursor)
+            sb.setToolTip(st_tip)
+            sb.clicked.connect(lambda _=False, k=st_key: self._on_babel_stage_clicked(k))
+            stage_row.addWidget(sb)
+            self._stage_btns[st_key] = sb
+        self._babel_stage_hint_lbl = QLabel("Auto guess")
+        self._babel_stage_hint_lbl.setObjectName("PrivacyHint")
+        self._babel_stage_hint_lbl.setToolTip(
+            "In Auto mode, the model guesses Open / My part / Extend — click a pill to steer it."
+        )
+        stage_row.addWidget(self._babel_stage_hint_lbl)
+        stage_row.addStretch(1)
+        assist_col.addWidget(self._babel_stage_wrap)
 
         self._assist_row_w = QWidget()
         self._assist_row_w.setObjectName("MainArea")
@@ -4824,6 +4908,9 @@ class TelePWindow(QMainWindow):
         self._sync_slot_display()
         self._sync_retry_display()
         self._sync_pronoun_buttons()
+        self._sync_trigger_buttons()
+        self._sync_babel_stage_buttons()
+        self._sync_assist_visibility()
 
     def _update_clear_btn_style(self) -> None:
         t = self._theme
@@ -5146,6 +5233,8 @@ class TelePWindow(QMainWindow):
             self._tone_combo.blockSignals(False)
 
         self._sync_pronoun_buttons()
+        self._sync_trigger_buttons()
+        self._sync_babel_stage_buttons()
         self._pronoun_wrap.setVisible(self._language in ("bangla", "hindi"))
         self._sync_tone_availability()
 
@@ -5195,6 +5284,7 @@ class TelePWindow(QMainWindow):
             tone=self._tone,
             pronoun=self._pronoun,
             call_mode=self._call_mode,
+            cue_trigger=self._cue_trigger,
             custom_prompt=app_settings.sanitize_custom_prompt(self._custom_prompt),
             topic=app_settings.sanitize_topic(self._topic),
             call_minutes=self._call_minutes,
@@ -5472,9 +5562,11 @@ class TelePWindow(QMainWindow):
         self._bridge_pills_wrap.setVisible(self._bridge_enabled and active)
         show_row = active and (self._bridge_enabled or self._turn_radar)
         self._assist_row_w.setVisible(show_row)
+        show_stage = self._call_mode == "babel"
+        self._babel_stage_wrap.setVisible(show_stage)
         if not (self._bridge_enabled and active):
             self._hide_bridge_card()
-        self._assist_wrap.setVisible(show_row)
+        self._assist_wrap.setVisible(show_row or show_stage)
 
     def _apply_assist_metrics(self) -> None:
         is_float = self._view_mode == "float"
@@ -5489,6 +5581,10 @@ class TelePWindow(QMainWindow):
             self._assist_outer_layout.setContentsMargins(32, 8, 32, 0)
             self._assist_col.setMaximumWidth(880)
         self._radar_chip.set_compact(compact)
+        if hasattr(self, "_stage_btns"):
+            st_h = 22 if (compact or is_float) else 24
+            for sb in self._stage_btns.values():
+                sb.setFixedHeight(st_h)
         for idx, (btn, (_kind, label, text)) in enumerate(zip(self._bridge_btns, self._bridge_items())):
             btn.setText(label if compact else f"F{idx + 1}  {label}")
             btn.setToolTip(text)
@@ -5551,7 +5647,11 @@ class TelePWindow(QMainWindow):
                 self._call_remaining_sec = self._call_minutes * 60
             self._sync_timer_display()
 
+        if mode == "babel" and self._state in ("idle", "error"):
+            self._babel_stage = self._default_babel_stage()
         self._sync_pronoun_buttons()
+        self._sync_babel_stage_buttons()
+        self._sync_assist_visibility()
         self._sync_bridge_tooltips()
         for card in self._cards:
             card.set_call_mode(mode)
@@ -5577,6 +5677,16 @@ class TelePWindow(QMainWindow):
 
     def _on_topic_changed(self, text: str) -> None:
         self._topic = app_settings.sanitize_topic(text)
+        if (
+            self._call_mode == "babel"
+            and self._cue_trigger == "manual"
+            and self._state in ("idle", "error")
+            and not self._babel_stage_user_picked
+        ):
+            target = self._default_babel_stage()
+            if target != self._babel_stage:
+                self._babel_stage = target
+                self._sync_babel_stage_buttons()
         self._schedule_save_settings()
 
     def _on_language_changed(self, _index: int) -> None:
@@ -5618,6 +5728,108 @@ class TelePWindow(QMainWindow):
         if self._worker is not None and self._worker.isRunning():
             self._restart_after_stop = True
             self.stop_listening()
+
+    def _default_babel_stage(self) -> str:
+        if self._cue_trigger == "auto":
+            return "auto"
+        return "open" if self._topic.strip() else "my_part"
+
+    def _set_cue_trigger(self, trigger: str) -> None:
+        if trigger not in ("manual", "auto"):
+            return
+        changed = trigger != self._cue_trigger
+        self._cue_trigger = trigger
+        self._babel_stage_user_picked = False
+        self._babel_stage = self._default_babel_stage()
+        self._sync_trigger_buttons()
+        self._sync_babel_stage_buttons()
+        if not changed:
+            return
+        self._schedule_save_settings()
+        if self._worker is not None and self._worker.isRunning():
+            self._restart_after_stop = True
+            self.stop_listening()
+
+    def _sync_trigger_buttons(self) -> None:
+        if not hasattr(self, "_manual_trig_btn"):
+            return
+        t = self._theme
+        ui = self._fonts["ui"]
+        is_dark = self._theme_name == "dark"
+        active_bg = "#FACC15"
+        active_bd = "#EAB308" if is_dark else "#CA8A04"
+        active_hov = "#EAB308"
+        for btn, active in (
+            (self._manual_trig_btn, self._cue_trigger == "manual"),
+            (self._auto_trig_btn, self._cue_trigger == "auto"),
+        ):
+            btn.setChecked(active)
+            bg = active_bg if active else "transparent"
+            fg = "#111111" if active else t["text2"]
+            bd = active_bd if active else t["line"]
+            hov = active_hov if active else t["field"]
+            btn.setStyleSheet(
+                f"QPushButton {{ background-color: {bg}; color: {fg}; border: 1px solid {bd}; "
+                f"border-radius: 6px; padding: 0px 9px; "
+                f"font-family: '{ui}', sans-serif; font-size: 11px; font-weight: 600; }} "
+                f"QPushButton:hover {{ background-color: {hov}; }}"
+            )
+        tip = (
+            "Manual: cues generate only when you press Space / Pause"
+            if self._cue_trigger == "manual"
+            else "Auto: triggers after pauses and guesses Babel Audio story stage"
+        )
+        self._action_dock.setToolTip(tip)
+        self._float_action_btn.setToolTip(tip)
+
+    def _on_babel_stage_clicked(self, stage: str) -> None:
+        if stage not in ("open", "my_part", "extend"):
+            return
+        if self._cue_trigger == "auto" and self._babel_stage == stage:
+            self._babel_stage = "auto"
+            self._babel_stage_user_picked = False
+        else:
+            self._babel_stage = stage
+            self._babel_stage_user_picked = True
+        self._sync_babel_stage_buttons()
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.request_babel_stage(self._babel_stage)
+
+    def _sync_babel_stage_buttons(self) -> None:
+        if not hasattr(self, "_stage_btns"):
+            return
+        t = self._theme
+        ui = self._fonts["ui"]
+        is_dark = self._theme_name == "dark"
+        is_float = self._view_mode == "float"
+        for st_key, btn in self._stage_btns.items():
+            active = self._babel_stage == st_key
+            if active:
+                bg = t["ink"]
+                fg = t["on_ink"]
+                bd = t["ink"]
+                hov = t["ink"]
+            else:
+                bg = ("rgba(26, 26, 26, 175)" if is_dark else "rgba(255, 255, 255, 195)") if is_float else "transparent"
+                fg = t["text2"]
+                bd = ("rgba(255, 255, 255, 34)" if is_dark else "rgba(17, 17, 17, 30)") if is_float else t["line"]
+                hov = t["field"]
+            btn.setChecked(active)
+            btn.setStyleSheet(
+                f"QPushButton {{ background-color: {bg}; color: {fg}; border: 1px solid {bd}; "
+                f"border-radius: 6px; padding: 0px 10px; "
+                f"font-family: '{ui}', sans-serif; font-size: 11px; font-weight: 500; }} "
+                f"QPushButton:hover {{ background-color: {hov}; }}"
+            )
+        show_guess = self._cue_trigger == "auto" and self._babel_stage == "auto"
+        self._babel_stage_hint_lbl.setVisible(show_guess)
+        self._babel_stage_lbl.setVisible(not is_float)
+        if is_float:
+            self._babel_stage_hint_lbl.setStyleSheet(
+                f"background: transparent; color: {t['text2']}; font-family: '{ui}', sans-serif; font-size: 10px;"
+            )
+        else:
+            self._babel_stage_hint_lbl.setStyleSheet("")
 
     def _sync_pronoun_buttons(self) -> None:
         t = self._theme
@@ -6163,6 +6375,12 @@ class TelePWindow(QMainWindow):
         selected_model = str(self._model_combo.currentData() or copilot.MODEL)
         self._active_slot_model = selected_model
         self._active_slot_key = api_keys[0][0]
+        if self._call_mode == "babel":
+            if self._cue_trigger == "auto" and self._babel_stage not in ("open", "my_part", "extend"):
+                self._babel_stage = "auto"
+            elif self._cue_trigger == "manual" and self._babel_stage not in ("open", "my_part", "extend"):
+                self._babel_stage = self._default_babel_stage()
+            self._sync_babel_stage_buttons()
         self._sync_ui_state()
 
         worker = CopilotWorker(
@@ -6175,6 +6393,8 @@ class TelePWindow(QMainWindow):
             topic=app_settings.sanitize_topic(self._topic),
             call_mode=self._call_mode,
             custom_prompt=app_settings.sanitize_custom_prompt(self._custom_prompt),
+            cue_trigger=self._cue_trigger,
+            babel_stage=(self._babel_stage if self._call_mode == "babel" else "auto"),
             parent=self,
         )
         worker.status_changed.connect(self._on_status_changed)

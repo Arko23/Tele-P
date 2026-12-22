@@ -20,6 +20,7 @@ VALID_LANGUAGES = frozenset({"bangla", "english", "hindi"})
 VALID_TONES = frozenset({"natural", "casual", "semi_formal", "banglish"})
 VALID_PRONOUNS = frozenset({"apni", "tumi"})
 VALID_CALL_MODES = frozenset({"babel", "interview", "meeting", "presentation", "podcast", "custom"})
+VALID_CUE_TRIGGERS = frozenset({"manual", "auto"})
 
 _CTRL_RE = re.compile(r"[\x00-\x1f\x7f]+")
 
@@ -68,6 +69,7 @@ class AppSettings:
     tone: str = "natural"
     pronoun: str = "apni"
     call_mode: str = "babel"
+    cue_trigger: str = "manual"
     custom_prompt: str = ""
     topic: str = ""
     call_minutes: int = 7  # 1..120 minutes
@@ -83,6 +85,7 @@ class AppSettings:
         tone = self.tone if self.tone in VALID_TONES else "natural"
         pronoun = self.pronoun if self.pronoun in VALID_PRONOUNS else "apni"
         call_mode = self.call_mode if self.call_mode in VALID_CALL_MODES else "babel"
+        cue_trigger = self.cue_trigger if self.cue_trigger in VALID_CUE_TRIGGERS else "manual"
         custom_prompt = sanitize_custom_prompt(self.custom_prompt)
         base_pt = _clamp_int(self.base_pt, 11, 24, 15)
         float_opacity = _clamp_int(self.float_opacity, 40, 100, 62)
@@ -111,6 +114,7 @@ class AppSettings:
             tone=tone,
             pronoun=pronoun,
             call_mode=call_mode,
+            cue_trigger=cue_trigger,
             custom_prompt=custom_prompt,
             topic=topic,
             call_minutes=call_minutes,
